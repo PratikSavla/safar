@@ -39,7 +39,6 @@ class VectorBuildTest {
         assertEquals(55, names.size)
         assertTrue(listOf("today", "route", "journal", "alerts", "settings", "wa", "bt", "export", "battery", "coolant", "spark", "light", "papers", "download").all { it in names })
         AtlasIcons.all.forEach { (name, v) -> assertTrue(pathCount(v.root) > 0, name) }
-        assertEquals(AtlasIcons.info, AtlasIcons.byName("no-such-icon"))
     }
 
     @Test

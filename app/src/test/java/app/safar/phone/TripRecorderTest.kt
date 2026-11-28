@@ -8,7 +8,6 @@ import app.safar.data.Trip
 import app.safar.data.TripRepository
 import app.safar.data.thinTrack
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -25,7 +24,7 @@ class TripRecorderTest {
         val batches = mutableListOf<List<TrackPoint>>()
         val deleted = mutableListOf<Long>()
         override val trips: Flow<List<Trip>> get() = flowOf(saved.values.sortedByDescending { it.startMillis })
-        override fun trip(id: Long): Flow<Trip?> = emptyFlow()
+        override fun trip(id: Long): Flow<Trip?> = flowOf(saved[id])
         override fun track(tripId: Long): Flow<List<TrackPoint>> = flowOf(batches.flatten().filter { it.tripId == tripId })
         override suspend fun start(trip: Trip): Long = (saved.size + 1L).also { saved[it] = trip.copy(id = it) }
         override suspend fun update(trip: Trip) { saved[trip.id] = trip }
@@ -37,7 +36,7 @@ class TripRecorderTest {
         override suspend fun delete(id: Long) { deleted += id; saved.remove(id) }
     }
 
-    private fun reading(odo: Int, bars: Int?) = ClusterReading(0, odo, 0.0, 0.0, bars, 'N', 0, 29, 0)
+    private fun reading(odo: Int, bars: Int?) = ClusterReading(0, odo, 0.0, 0.0, bars, 29, 0)
 
     /** 0.001 degree of latitude is about 111 m; one fix every 10 s is about 40 km/h. */
     private fun fix(i: Int) = GpsFix(12.0 + i * 0.001, 77.0, i * 10_000L, 5f)
@@ -61,6 +60,40 @@ class TripRecorderTest {
         assertEquals(4, done.fuelBarsStart)
         assertEquals(3, done.fuelBarsEnd)
         assertNull(recorder.tripId)
+    }
+
+    @Test
+    fun renameAndNoteMadeDuringTheRideSurviveTheEnd() = runTest {
+        val repo = FakeTrips()
+        val recorder = TripRecorder({ repo }, ZoneOffset.UTC)
+        val id = recorder.start(0, reading(12_261, 4))
+        repeat(25) { recorder.onFix(fix(it), 40f) }
+        repo.saved[id] = repo.saved.getValue(id).copy(title = "Coast road", note = "Tea at NH 48")
+
+        val done = assertNotNull(recorder.end(300_000, reading(12_264, 3)))
+
+        assertEquals("Coast road", done.title)
+        assertEquals("Tea at NH 48", done.note)
+        val stored = repo.saved.getValue(id)
+        assertEquals("Coast road", stored.title)
+        assertEquals("Tea at NH 48", stored.note)
+        assertEquals(300_000L, stored.endMillis)
+        assertEquals(12_264, stored.odoEndKm)
+        assertEquals(2.67, stored.distanceKm, 0.01)
+    }
+
+    @Test
+    fun openTripKeepsATitleSetBeforeItIsClosed() = runTest {
+        val repo = FakeTrips()
+        val dead = TripRecorder({ repo }, ZoneOffset.UTC)
+        val id = dead.start(0, null)
+        repeat(25) { dead.onFix(fix(it), 40f) }
+        repo.saved[id] = repo.saved.getValue(id).copy(title = "Main Rd loop")
+
+        TripRecorder({ repo }, ZoneOffset.UTC).closeOpenTrips()
+
+        assertEquals("Main Rd loop", repo.saved.getValue(id).title)
+        assertEquals(190_000L, repo.saved.getValue(id).endMillis)
     }
 
     @Test

@@ -32,6 +32,14 @@ object ConnectTiming {
 
     /** At most one fallback scan per this interval, to save battery. */
     const val FIND_MIN_INTERVAL_MS = 60_000L
+
+    /**
+     * Safar's own limit, not in the original app (which retries forever): after this many failed reconnects in
+     * a row (2 s, 5 s, then every 10 s: about 1.5 minutes of waiting, up to 5 minutes with each connect's
+     * [CONNECT_TIMEOUT_MS]) Safar stops trying and tells the rider, so the foreground service does not keep the
+     * radio busy all day.
+     */
+    const val MAX_RECONNECTS = 10
 }
 
 /** Bluetooth SIG 16-bit UUID in the base UUID. */

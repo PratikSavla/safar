@@ -5,6 +5,7 @@ import app.safar.core.RideState
 import app.safar.data.TrackPoint
 import app.safar.data.Trip
 import app.safar.data.TripRepository
+import app.safar.data.TripStop
 import app.safar.ui.testSaved
 import app.safar.ui.testing.FakeTripList
 import app.safar.ui.testing.MainDispatcherRule
@@ -117,8 +118,11 @@ class TripsViewModelTest {
         var mergedIds: List<Long>? = null
         var mergedTitle: String? = null
         var undoneId: Long? = null
+        var undoneStops: Map<Long, List<TripStop>>? = null
 
         override fun track(tripId: Long): Flow<List<TrackPoint>> = flowOf(emptyList())
+        override fun stops(tripId: Long): Flow<List<TripStop>> =
+            flowOf(if (tripId == 2L) listOf(TripStop(2L, 0, 12.5, 77.5, 8 * DAY + 600_000, "Main Rd")) else emptyList())
 
         override suspend fun merge(tripIds: List<Long>, title: String): Long {
             mergedIds = tripIds
@@ -126,8 +130,14 @@ class TripsViewModelTest {
             return 99L
         }
 
-        override suspend fun undoMerge(mergedId: Long, originals: List<Trip>, tracks: Map<Long, List<TrackPoint>>) {
+        override suspend fun undoMerge(
+            mergedId: Long,
+            originals: List<Trip>,
+            tracks: Map<Long, List<TrackPoint>>,
+            stops: Map<Long, List<TripStop>>,
+        ) {
             undoneId = mergedId
+            undoneStops = stops
         }
     }
 
@@ -154,7 +164,40 @@ class TripsViewModelTest {
         testVm.undoMerge()
         runCurrent()
         assertEquals(99L, repo.undoneId)
+        assertEquals(listOf("Main Rd"), repo.undoneStops?.get(2L)?.map { it.label })
+        assertEquals(emptyList(), repo.undoneStops?.get(1L))
         assertFalse(testVm.canUndo.value)
         assertEquals("Merge undone", testVm.notices.current.value?.second)
     }
+
+    @Test
+    fun `startTrip asks the tracker to start a ride when location is allowed`() = runTest {
+        ride.value = RideState()
+        var starts = 0
+        val testVm = TripsViewModel(trips, ride, bike, now = { 10 * day }, zone = ZoneOffset.UTC, onStartTrip = { starts++ }, hasLocation = { true })
+        testVm.startTrip()
+        assertEquals(1, starts)
+        assertEquals("Ride started", testVm.notices.current.value?.second)
+    }
+
+    @Test
+    fun `startTrip without location does not start and says why`() = runTest {
+        ride.value = RideState()
+        var starts = 0
+        val testVm = TripsViewModel(trips, ride, bike, now = { 10 * day }, zone = ZoneOffset.UTC, onStartTrip = { starts++ }, hasLocation = { false })
+        testVm.startTrip()
+        assertEquals(0, starts)
+        assertEquals("Allow location to record a ride", testVm.notices.current.value?.second)
+    }
+
+    @Test
+    fun `startTrip while a ride records does nothing`() = runTest {
+        var starts = 0
+        val testVm = TripsViewModel(trips, ride, bike, now = { 10 * day }, zone = ZoneOffset.UTC, onStartTrip = { starts++ })
+        testVm.startTrip()
+        assertEquals(0, starts)
+        assertEquals(null, testVm.notices.current.value)
+    }
 }
+
+private const val DAY = 86_400_000L

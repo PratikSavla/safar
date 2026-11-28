@@ -66,8 +66,6 @@ fun PlaceSource.stamp(): Pair<String, SourceTone> = when (this) {
     PlaceSource.MAPS -> "Shared from Google Maps" to SourceTone.MOSS
     PlaceSource.HERE -> "Where you stood" to SourceTone.SLATE
     PlaceSource.TYPED -> "Typed address" to SourceTone.INK
-    PlaceSource.PARKED -> "From where you parked" to SourceTone.SLATE
-    PlaceSource.TRIP -> "Where a ride ended" to SourceTone.SLATE
 }
 
 val PlaceKindLabels: List<Pair<PlaceKind, String>> = listOf(

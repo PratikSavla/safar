@@ -112,4 +112,23 @@ class TrackLabelsTest {
         assertTrue(a.crossedBy(XY(-5f, 5f), XY(15f, 5f)))
         assertFalse(a.crossedBy(XY(-5f, 15f), XY(15f, 15f)))
     }
+
+    @Test
+    fun `stop labels keep clear of the END label and of each other, or are left out`() {
+        val track = ride(XY(50f, 100f), XY(250f, 50f))
+        val ends = place(track)
+        val avoid = listOfNotNull(ends.start, ends.end, markerBox(ends.startMarker, 7f), markerBox(ends.endMarker, 7f))
+        // One stop just left of END, two stacked on the same spot, one at the very corner.
+        val stops = listOf(XY(220f, 50f), XY(150f, 100f), XY(150f, 100f))
+        val sizes = List(3) { LabelSize(30f, 12f) }
+        val boxes = placeStopLabels(stops, sizes, track, spec, width = 300f, height = 200f, avoid = avoid)
+        val placed = boxes.filterNotNull()
+        assertEquals(3, placed.size)
+        placed.forEach { box -> assertTrue(avoid.none { it.overlaps(box) }, "$box overlaps START / END") }
+        placed.forEachIndexed { i, a -> placed.drop(i + 1).forEach { b -> assertFalse(a.overlaps(b), "$a overlaps $b") } }
+        assertEquals(LabelBox(160f, 94f, 30f, 12f), boxes[1], "the first of two stacked stops takes the right")
+
+        val tight = placeStopLabels(listOf(XY(5f, 5f)), listOf(LabelSize(400f, 12f)), track, spec, 300f, 200f, avoid)
+        assertNull(tight.single(), "a label wider than the map is left out")
+    }
 }

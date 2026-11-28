@@ -126,7 +126,8 @@ class SettingsViewModel(
 
     fun setTheme(mode: ThemeMode) = write("theme") { it.copy(theme = mode) }
 
-    fun setDeveloperMode(on: Boolean) = write("developer mode") { it.copy(developerMode = on) }
+    /** Turning Developer mode off also stops the debug log: its screen is hidden then, so it could not be stopped. */
+    fun setDeveloperMode(on: Boolean) = write("developer mode") { it.copy(developerMode = on, debugLog = it.debugLog && on) }
 
     /** A tap on the version number. The seventh quick tap flips Developer mode and returns the new value; else null. */
     fun tapVersion(atMillis: Long): Boolean? {

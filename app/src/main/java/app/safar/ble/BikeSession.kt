@@ -41,6 +41,14 @@ class SessionInputs(
     val navigation: StateFlow<NavState>,
 )
 
+/**
+ * What the cluster shows that outlives one link: the last navigation sent. Owned by the [LinkRunner], so a
+ * new session after a drop still sends the "ended" frame for a route Maps ended while the link was down.
+ */
+class ClusterMemory {
+    @Volatile var navShown: NavSnapshot? = null
+}
+
 /** [firstConnection] = the bike differs from the saved one: rider frame 'F', else 'R' (docs 6.2). */
 class SessionConfig(val mode: ChecksumMode, val model: BikeModel, val firstConnection: Boolean)
 
@@ -57,6 +65,8 @@ class BikeSession(
     private val now: () -> Long,
     /** Read per frame: the phone's time zone can change mid-connection (crossing a border, Settings). */
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** Shared across sessions; a fresh one shows nothing yet. */
+    private val memory: ClusterMemory = ClusterMemory(),
     private val onReading: (ClusterReading) -> Unit,
 ) : ClusterOutbox {
     private val mode = config.mode
@@ -74,6 +84,19 @@ class BikeSession(
         scope.launch { riderLoop() }
         scope.launch { statusLoop() }
         scope.launch { navigationLoop() }
+        scope.launch { resendCounts() }
+    }
+
+    /** Counts the cluster may have missed while the link was down, after the rider frames (docs 5.3, 5.5). */
+    private suspend fun resendCounts() {
+        delay(STATUS_START_DELAY_MS)
+        val alerts = inputs.alerts.value
+        // Only the count: a call ringing right now keeps its repeats.
+        alerts.missed.takeIf { it.count > 0 }?.let { repeatMissed(it.lastName.orEmpty(), it.count, it.source) }
+        alerts.messages.takeIf { it.count > 0 }?.let { sendMessages(it.lastName.orEmpty(), it.count, it.source) }
+        if (alerts.missed.count > 0 || alerts.messages.count > 0) {
+            log.event("Alert counts sent again", mapOf("missed" to "${alerts.missed.count}", "messages" to "${alerts.messages.count}"))
+        }
     }
 
     private fun emit(frame: ByteArray) {
@@ -101,19 +124,22 @@ class BikeSession(
         return encodePhoneStatus(status, mode)
     }
 
-    /** Sends only after the first parsed update; one "ended" frame when navigation stops (docs 4.5). */
+    /**
+     * Sends only after the first parsed update; one "ended" frame when navigation stops (docs 4.5), also when it
+     * stopped while the link was down ([ClusterMemory]).
+     */
     private suspend fun navigationLoop() {
-        var last: NavSnapshot? = null
         while (true) {
+            val last = memory.navShown
             val nav = inputs.navigation.value
             val snapshot = nav.snapshot
             if (nav.active && snapshot != null) {
                 emit(encodeNavigation(navMapper.map(snapshot, inputs.phone.value, active = true), mode))
-                last = snapshot
+                memory.navShown = snapshot
             } else if (last != null) {
                 emit(encodeNavigation(navMapper.map(last, inputs.phone.value, active = false), mode))
                 log.event("Navigation ended frame sent")
-                last = null
+                memory.navShown = null
             }
             delay(Timing.NAVIGATION_PERIOD_MS)
         }
@@ -167,10 +193,17 @@ class BikeSession(
 
     /** 2 writes, 200 ms apart. Also stops a ringing call's repeats: a missed call ended it. */
     override fun sendMissedCalls(name: String, count: Int, source: AlertSource) {
-        val frame = encodeMissedCall(name, count.coerceIn(0, MAX_COUNT), source.toProtocol(), mode)
         synchronized(jobsLock) {
             callJob?.cancel()
             ringingSource = null
+            repeatMissed(name, count, source)
+        }
+    }
+
+    /** The missed-call frame, 2 writes 200 ms apart, leaving any ringing call alone. */
+    private fun repeatMissed(name: String, count: Int, source: AlertSource) {
+        val frame = encodeMissedCall(name, count.coerceIn(0, MAX_COUNT), source.toProtocol(), mode)
+        synchronized(jobsLock) {
             missedJob?.cancel()
             missedJob = scope.launch {
                 repeatWithGap(Timing.MISSED_CALL_REPEAT, Timing.MISSED_CALL_GAP_MS) { emit(frame) }

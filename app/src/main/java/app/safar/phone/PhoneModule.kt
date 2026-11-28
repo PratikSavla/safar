@@ -28,6 +28,7 @@ object PhoneModule {
     private var status: PhoneStatusMonitor? = null
     private var calls: CallMonitor? = null
     private var ride: RideTrackerImpl? = null
+    private var app: Context? = null
 
     /** The Maps bridge; also `AppContainer.navigation`. */
     @Volatile
@@ -37,12 +38,13 @@ object PhoneModule {
     fun install(context: Context) {
         if (!installed.compareAndSet(false, true)) return
         val app = context.applicationContext
+        this.app = app
         val scope = AppContainer.appScope
         val log: PhoneEventLog = ContainerLog
 
         val phone = PhoneStatusMonitor(app).also { it.start() }
         val alerts = AlertCenterImpl(::outboxOrNull, { AppContainer.settings.settings.value }, log)
-        val bridge = MapsNavigationBridge(app, phone.state, scope, MapsManeuverIcons(app, log), log)
+        val bridge = MapsNavigationBridge(app, phone.state, scope, MapsManeuverIcons(app, log, scope), log)
         router = NotificationRouter(bridge, WhatsAppAlerts(alerts), { PhoneAccess.defaultDialer(app) }, alerts::phoneMissedRead)
         calls = CallMonitor(app, alerts, scope, log).also { it.start() }
         val tracker = RideTrackerImpl(app, scope, log).also { it.start() }
@@ -62,6 +64,12 @@ object PhoneModule {
         status?.refresh()
         calls?.refresh()
         ride?.refresh()
+        bikeOrNull()?.permissionsChanged()
+        val context = app ?: return
+        // Granted but not bound (the system dropped the binding): ask for it again.
+        if (!SafarNotificationListener.connected && PhoneAccess.hasNotificationAccess(context)) {
+            SafarNotificationListener.rebind(context)
+        }
     }
 
     private object ResumeRefresher : Application.ActivityLifecycleCallbacks {

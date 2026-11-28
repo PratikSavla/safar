@@ -37,6 +37,7 @@ class SafarService : LifecycleService() {
             return START_NOT_STICKY
         }
         inForeground = true
+        ServiceNotifications.cancelLost(this)
         if (intent?.action == ACTION_DISCONNECT) {
             AppContainer.log.event("Disconnect from notification")
             AppContainer.bike.disconnect()
@@ -50,6 +51,11 @@ class SafarService : LifecycleService() {
 
     override fun onDestroy() {
         inForeground = false
+        val bike = AppContainer.bike.state.value
+        if (bike.reconnectGaveUp) {
+            AppContainer.log.event("Reconnect gave up: rider told")
+            ServiceNotifications.showLost(this, notificationContent(bike, NavState()))
+        }
         super.onDestroy()
     }
 

@@ -23,8 +23,11 @@ import app.safar.core.AppContainer
 import app.safar.data.BikeDocument
 import app.safar.data.daysLeft
 import app.safar.data.reminderToSend
+import app.safar.ui.shell.OpenTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
@@ -41,6 +44,8 @@ object DocumentReminders {
     private const val NOTIFICATION_BASE = 3000
     private const val REQUEST_OPEN = 5
     private val DATE = DateTimeFormatter.ofPattern("d MMM")
+    /** The daily and the start-up check may run at once; one at a time, so a reminder is not sent twice. */
+    private val checking = Mutex()
 
     /**
      * Starts the daily check (kept across restarts; calling again changes nothing) and runs one check now, so
@@ -60,17 +65,20 @@ object DocumentReminders {
     }
 
     /** Sends what is due today and records it. Returns how many reminders went out. */
-    internal suspend fun check(context: Context, todayEpochDay: Long): Int {
+    internal suspend fun check(context: Context, todayEpochDay: Long): Int = checking.withLock {
         val repo = AppContainer.documents
-        val on = AppContainer.settings.settings.value.documentReminders
+        // Read from disk: in a fresh worker process the hot settings may still hold defaults.
+        val on = AppContainer.settings.current().documentReminders
         var sent = 0
         for (doc in repo.documents.first()) {
             val stage = reminderToSend(doc, todayEpochDay) ?: continue
-            // Recorded even when switched off, so turning reminders on later does not replay old ones.
-            if (on && post(context, doc, todayEpochDay)) sent++
-            repo.setRemindedStage(doc.id, stage)
+            // Recorded when switched off, so turning reminders on later does not replay old ones; not when
+            // posting failed (notifications blocked), so it is sent once they are allowed.
+            val posted = on && post(context, doc, todayEpochDay)
+            if (posted) sent++
+            if (!on || posted) repo.setRemindedStage(doc.id, stage)
         }
-        return sent
+        sent
     }
 
     private fun post(context: Context, doc: BikeDocument, today: Long): Boolean {
@@ -116,7 +124,7 @@ object DocumentReminders {
     }
 
     private fun openPapers(context: Context): PendingIntent {
-        val intent = MainActivity.openPapersIntent(context)
+        val intent = MainActivity.openIntent(context, OpenTarget.PAPERS)
         return PendingIntent.getActivity(context, REQUEST_OPEN, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }

@@ -54,7 +54,11 @@ class AlertCenterImpl(
 
     /** The call was answered. [name] is used when the ringing notification is already gone (WhatsApp). */
     fun callAnswered(name: String, source: AlertSource) {
-        if (!enabled(source, isMessage = false, what = "answered")) return
+        if (!enabled(source, isMessage = false, what = "answered")) {
+            // Switched off mid-ring: no answered frame, but the ringing repeats and the ringing banner stop.
+            callEnded(source)
+            return
+        }
         val callName = synchronized(lock) {
             val current = mutable.value.call
             if (current != null && current.source == source && current.answered) return

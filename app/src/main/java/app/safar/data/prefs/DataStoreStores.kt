@@ -14,6 +14,10 @@ import app.safar.core.ClusterReading
 import app.safar.data.OneTimeFlags
 import app.safar.data.SavedBikeRecord
 import app.safar.data.SavedBikeStore
+import app.safar.data.ServiceNoticeMark
+import app.safar.data.ServiceNoticeStore
+import app.safar.data.decodeServiceMarks
+import app.safar.data.encodeServiceMarks
 import app.safar.data.Settings
 import app.safar.data.SettingsStore
 import kotlinx.coroutines.CoroutineScope
@@ -87,6 +91,8 @@ class DataStoreSettingsStore(
         .map(::readSettings)
         .stateIn(scope, SharingStarted.Eagerly, Settings())
 
+    override suspend fun current(): Settings = readSettings(dataStore.data.retryOnIoError("settings").first())
+
     override suspend fun update(transform: (Settings) -> Settings) =
         dataStore.editLogged("settings") { prefs -> writeSettings(prefs, transform(readSettings(prefs))) }
 }
@@ -99,6 +105,21 @@ class DataStoreOneTimeFlags(private val dataStore: DataStore<Preferences>) : One
     override suspend fun isSet(name: String): Boolean = dataStore.data.first()[booleanPreferencesKey(name)] == true
 
     override suspend fun set(name: String) = dataStore.editLogged("flag $name") { it[booleanPreferencesKey(name)] = true }
+
+    override suspend fun clear(name: String) = dataStore.editLogged("flag $name") { it.remove(booleanPreferencesKey(name)) }
+}
+
+/** [ServiceNoticeStore] as one string key in the settings file, beside (never inside) the [Settings] keys. */
+class DataStoreServiceNotices(private val dataStore: DataStore<Preferences>) : ServiceNoticeStore {
+    private val key = stringPreferencesKey("service_notified_v1")
+
+    override suspend fun load(): Map<Long, ServiceNoticeMark> = decodeServiceMarks(dataStore.data.retryOnIoError("service notices").first()[key])
+
+    override suspend fun save(marks: Map<Long, ServiceNoticeMark>) = dataStore.editLogged("service notices") {
+        if (marks.isEmpty()) it.remove(key) else it[key] = encodeServiceMarks(marks)
+    }
+
+    override suspend fun clear() = dataStore.editLogged("service notices") { it.remove(key) }
 }
 
 /**

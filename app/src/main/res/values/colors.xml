@@ -1,4 +1,6 @@
 <resources>
     <color name="paper">#F3EEE4</color>
     <color name="rust">#C8462B</color>
+    <color name="ink">#1C1B19</color>
+    <color name="ink3">#857E71</color>
 </resources>

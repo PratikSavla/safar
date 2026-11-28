@@ -69,18 +69,6 @@ class PlacesTest {
     }
 
     @Test
-    fun parsesLatLng() {
-        assertEquals(LatLng(10.5, 70.25), parseLatLng("10.5,70.25"))
-        assertEquals(LatLng(-33.5, -70.25), parseLatLng(" -33.5 , -70.25 "))
-        assertEquals(LatLng(12.0, 77.0), parseLatLng("12,77"))
-        assertNull(parseLatLng("91,10"))
-        assertNull(parseLatLng("10,181"))
-        assertNull(parseLatLng("Main Rd"))
-        assertNull(parseLatLng("10.5"))
-        assertNull(parseLatLng(null))
-    }
-
-    @Test
     fun latLngQueryHasSixDecimals() {
         assertEquals("10.500000,70.250000", latLngQuery(10.5, 70.25))
     }

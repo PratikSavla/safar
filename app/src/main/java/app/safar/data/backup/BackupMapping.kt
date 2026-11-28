@@ -13,6 +13,7 @@ import app.safar.data.db.ServiceItemEntity
 import app.safar.data.db.ServiceRecordEntity
 import app.safar.data.db.TrackPointEntity
 import app.safar.data.db.TripEntity
+import app.safar.data.db.TripStopEntity
 import app.safar.data.reminderStage
 import java.time.LocalDate
 
@@ -23,8 +24,9 @@ data class UserSnapshot(val rows: DatabaseRows, val settings: Settings, val save
 
 fun UserSnapshot.toBackupData(): BackupData {
     val tracks = rows.trackPoints.groupBy { it.tripId }
+    val stops = rows.stops.groupBy { it.tripId }
     return BackupData(
-        trips = rows.trips.map { it.toDto(tracks[it.id].orEmpty()) },
+        trips = rows.trips.map { it.toDto(tracks[it.id].orEmpty(), stops[it.id].orEmpty()) },
         fuelUps = rows.fuelUps.map { it.toDto() },
         serviceItems = rows.serviceItems.map { it.toDto() },
         serviceRecords = rows.serviceRecords.map { ServiceRecordDto(it.id, it.itemId, it.label, it.icon, it.atMillis, it.odoKm, it.cost, it.note) },
@@ -32,13 +34,15 @@ fun UserSnapshot.toBackupData(): BackupData {
         parkedSpot = rows.parkedSpot?.let { ParkedSpotDto(it.lat, it.lng, it.accuracyM, it.atMillis, it.label) },
         documents = rows.documents.map { it.toDto() },
         settings = settings.toDto(),
-        savedBike = savedBike?.let { SavedBikeDto(it.name, it.address) },
+        // The bike's Bluetooth address stays on the phone: the file only says which bike it was.
+        savedBike = savedBike?.let { SavedBikeDto(it.name, address = "") },
     )
 }
 
 fun BackupData.counts(): BackupCounts = BackupCounts(
     trips = trips.size,
     trackPoints = trips.sumOf { it.track.size },
+    stops = trips.sumOf { it.stops.size },
     fuelUps = fuelUps.size,
     serviceItems = serviceItems.size,
     serviceRecords = serviceRecords.size,
@@ -48,12 +52,14 @@ fun BackupData.counts(): BackupCounts = BackupCounts(
 )
 
 /**
- * Rows to insert. Track points get new ids; every other row keeps its id. Reminders already due on
+ * Rows to insert. Track points and stops get new ids; every other row keeps its id. Reminders already due on
  * [todayEpochDay] count as sent: the rider sees the warning in the app rather than a burst of notifications.
+ * A link to a service item or record that is not in the file is dropped, so it never attaches to a later row.
  */
 fun BackupData.toRows(todayEpochDay: Long): DatabaseRows = DatabaseRows(
     trips = trips.map { it.toEntity() },
     trackPoints = trips.flatMap { t -> t.track.map { TrackPointEntity(tripId = t.id, atMillis = it.atMillis, lat = it.lat, lng = it.lng, speedKmh = it.speedKmh) } },
+    stops = trips.flatMap { t -> t.stops.map { TripStopEntity(tripId = t.id, index = it.index, lat = it.lat, lng = it.lng, atMillis = it.atMillis, label = it.label) } },
     fuelUps = fuelUps.map { FuelUpEntity(it.id, it.atMillis, it.odometerKm, it.litres, it.totalPaid, it.full, it.odoSource, it.barsBefore) },
     serviceItems = serviceItems.map {
         ServiceItemEntity(
@@ -63,15 +69,31 @@ fun BackupData.toRows(todayEpochDay: Long): DatabaseRows = DatabaseRows(
     },
     places = places.map { PlaceEntity(it.id, it.label, it.detail, it.query, it.kind, it.source, it.sortOrder, it.lat, it.lng) },
     parkedSpot = parkedSpot?.let { ParkedSpotEntity(lat = it.lat, lng = it.lng, accuracyM = it.accuracyM, atMillis = it.atMillis, label = it.label) },
-    documents = documents.map {
-        val stage = reminderStage(todayEpochDay, it.expiryEpochDay)
-        DocumentEntity(it.id, it.title, it.kind, it.fileName, it.mimeType, it.sizeBytes, it.addedMillis, it.expiryEpochDay, it.note, stage, it.serviceRecordId)
-    },
-    serviceRecords = serviceRecords.map { ServiceRecordEntity(it.id, it.itemId, it.label, it.icon, it.atMillis, it.odoKm, it.cost, it.note) },
+    documents = documentRows(todayEpochDay),
+    serviceRecords = serviceRecordRows(),
 )
 
+private fun BackupData.serviceRecordRows(): List<ServiceRecordEntity> {
+    val itemIds = serviceItems.mapTo(HashSet()) { it.id }
+    return serviceRecords.map {
+        val itemId = it.itemId?.takeIf { id -> id in itemIds }
+        ServiceRecordEntity(it.id, itemId, it.label, it.icon, it.atMillis, it.odoKm, it.cost, it.note)
+    }
+}
+
+private fun BackupData.documentRows(todayEpochDay: Long): List<DocumentEntity> {
+    val recordIds = serviceRecords.mapTo(HashSet()) { it.id }
+    return documents.map {
+        val stage = reminderStage(todayEpochDay, it.expiryEpochDay)
+        val recordId = it.serviceRecordId?.takeIf { id -> id in recordIds }
+        DocumentEntity(it.id, it.title, it.kind, it.fileName, it.mimeType, it.sizeBytes, it.addedMillis, it.expiryEpochDay, it.note, stage, recordId)
+    }
+}
+
 /** [this] applied over [base]: missing values keep [base]'s. Onboarding and dismissed cards stay [base]'s. */
-fun SettingsDto.applyTo(base: Settings): Settings = base.copy(
+fun SettingsDto.applyTo(base: Settings): Settings = applyFields(base).let { it.copy(debugLog = it.debugLog && it.developerMode) }
+
+private fun SettingsDto.applyFields(base: Settings): Settings = base.copy(
     riderName = riderName ?: base.riderName,
     speedAlertOn = speedAlertOn ?: base.speedAlertOn,
     speedAlertKmh = speedAlertKmh ?: base.speedAlertKmh,
@@ -100,9 +122,9 @@ fun Settings.toDto() = SettingsDto(
     tankLitres = tankLitres, currencySymbol = currencySymbol, developerMode = developerMode, bikeStyle = bikeStyle?.name,
 )
 
-private fun TripEntity.toDto(track: List<TrackPointEntity>) = TripDto(
+private fun TripEntity.toDto(track: List<TrackPointEntity>, stops: List<TripStopEntity>) = TripDto(
     id, title, startMillis, endMillis, distanceKm, topSpeedKmh, avgSpeedKmh, odoStartKm, odoEndKm, fuelBarsStart, fuelBarsEnd,
-    note = note, stops = emptyList(),
+    note = note, stops = stops.sortedBy { it.index }.map { TripStopDto(it.index, it.lat, it.lng, it.atMillis, it.label) },
     track = track.map { TrackPointDto(it.atMillis, it.lat, it.lng, it.speedKmh) },
 )
 

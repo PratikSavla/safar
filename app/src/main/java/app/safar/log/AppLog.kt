@@ -53,9 +53,6 @@ class AppLog(
         scope.launch { debugEnabled.distinctUntilChanged().collect(::onDebugChanged) }
     }
 
-    /** Current ring size: [BASE_CAPACITY] or [DEBUG_CAPACITY]. */
-    val currentCapacity: Int get() = synchronized(lock) { capacity }
-
     override fun frame(kind: LogKind, bytes: ByteArray, ok: Boolean, note: String?) {
         val at = now()
         add { id -> frameLine(id, at, kind, bytes, ok, note) }

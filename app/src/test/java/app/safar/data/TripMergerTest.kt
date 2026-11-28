@@ -18,6 +18,7 @@ class TripMergerTest {
         odoEndKm: Int? = 110,
         fuelBarsStart: Int? = 6,
         fuelBarsEnd: Int? = 5,
+        note: String? = null,
     ) = Trip(
         id = id,
         title = "Trip $id",
@@ -30,6 +31,7 @@ class TripMergerTest {
         odoEndKm = odoEndKm,
         fuelBarsStart = fuelBarsStart,
         fuelBarsEnd = fuelBarsEnd,
+        note = note,
     )
 
     private fun pt(tripId: Long, atMillis: Long, lat: Double = 12.0, lng: Double = 77.0, speed: Float = 30f) =
@@ -61,7 +63,8 @@ class TripMergerTest {
         assertEquals(5000L, merged.endMillis)
         assertEquals(25.0, merged.distanceKm, 0.001)
         assertEquals(70f, merged.topSpeedKmh)
-        assertEquals(50f, merged.avgSpeedKmh, 0.01f) // (40*1000 + 55*2000) / 3000 = 50.0
+        // Moving time: 10/40 h + 15/55 h = 0.5227 h; 25 km / 0.5227 h = 47.83 km/h
+        assertEquals(47.83f, merged.avgSpeedKmh, 0.01f)
         assertEquals(100, merged.odoStartKm)
         assertEquals(125, merged.odoEndKm)
         assertNull(merged.note)
@@ -111,11 +114,72 @@ class TripMergerTest {
     }
 
     @Test
-    fun zeroDurationFallsBackToZeroAvgSpeed() {
-        val t1 = sampleTrip(1, 1000, 1000, avgSpeedKmh = 30f)
-        val t2 = sampleTrip(2, 1000, 1000, avgSpeedKmh = 40f)
+    fun noMovingLegFallsBackToZeroAvgSpeed() {
+        val t1 = sampleTrip(1, 1000, 1000, distanceKm = 0.0, avgSpeedKmh = 0f)
+        val t2 = sampleTrip(2, 1000, 1000, distanceKm = 0.0, avgSpeedKmh = 0f)
 
         val result = mergeTrips(listOf(t1, t2), emptyMap(), "Zero duration")
         assertEquals(0f, result.trip.avgSpeedKmh)
+    }
+
+    @Test
+    fun avgSpeedUsesMovingTimeNotWallClock() {
+        val hour = 3_600_000L
+        // Leg 1: 30 km at 60 km/h (30 min moving) inside 60 min wall clock; leg 2: 15 km at 30 km/h (30 min).
+        val t1 = sampleTrip(1, 0, hour, distanceKm = 30.0, avgSpeedKmh = 60f)
+        val t2 = sampleTrip(2, 2 * hour, 2 * hour + hour / 2, distanceKm = 15.0, avgSpeedKmh = 30f)
+        val t3 = sampleTrip(3, 3 * hour, 3 * hour, distanceKm = 0.0, avgSpeedKmh = 0f)
+
+        val result = mergeTrips(listOf(t1, t2, t3), emptyMap(), "Moving")
+        assertEquals(45f, result.trip.avgSpeedKmh, 0.01f)
+    }
+
+    @Test
+    fun remergingKeepsEarlierStopsAndLabelsAndRenumbersByTime() {
+        val earlier = sampleTrip(5, 1000, 3000)
+        val later = sampleTrip(6, 4000, 5000)
+        val tracks = mapOf(5L to listOf(pt(5, 1500), pt(5, 2900, 12.9, 77.9)), 6L to listOf(pt(6, 4500)))
+        val stops = mapOf(5L to listOf(TripStop(5, 0, 12.5, 77.5, 2000, "Main Rd")))
+
+        val result = mergeTrips(listOf(later, earlier), tracks, "Again", stops)
+
+        assertEquals(listOf(0, 1), result.stops.map { it.index })
+        assertEquals(listOf(2000L, 2900L), result.stops.map { it.atMillis })
+        assertEquals(listOf("Main Rd", null), result.stops.map { it.label })
+        assertEquals(12.9, result.stops[1].lat, 0.001)
+        assertTrue(result.stops.all { it.tripId == 0L })
+    }
+
+    @Test
+    fun notesJoinInTimeOrderSkippingBlanks() {
+        val t1 = sampleTrip(1, 1000, 2000, note = "Tea at NH 48")
+        val t2 = sampleTrip(2, 3000, 4000, note = "  ")
+        val t3 = sampleTrip(3, 5000, 6000, note = "Rain on Main Rd")
+
+        val result = mergeTrips(listOf(t3, t1, t2), emptyMap(), "Notes")
+        assertEquals("Tea at NH 48\n\nRain on Main Rd", result.trip.note)
+    }
+
+    @Test
+    fun joinedNotesAreCappedAtNoteMax() {
+        val t1 = sampleTrip(1, 1000, 2000, note = "a".repeat(300))
+        val t2 = sampleTrip(2, 3000, 4000, note = "b".repeat(300))
+
+        val note = mergeTrips(listOf(t1, t2), emptyMap(), "Long").trip.note
+        assertEquals(TRIP_NOTE_MAX, note?.length)
+        assertTrue(note!!.startsWith("a".repeat(300) + "\n\n")) // non-null: asserted by the length check above
+    }
+
+    @Test
+    fun odoAndFuelUseFirstAndLastKnownValues() {
+        val t1 = sampleTrip(1, 1000, 2000, odoStartKm = null, odoEndKm = null, fuelBarsStart = null, fuelBarsEnd = null)
+        val t2 = sampleTrip(2, 3000, 4000, odoStartKm = 120, odoEndKm = 130, fuelBarsStart = 6, fuelBarsEnd = 5)
+        val t3 = sampleTrip(3, 5000, 6000, odoStartKm = null, odoEndKm = null, fuelBarsStart = null, fuelBarsEnd = null)
+
+        val merged = mergeTrips(listOf(t1, t2, t3), emptyMap(), "Odo").trip
+        assertEquals(120, merged.odoStartKm)
+        assertEquals(130, merged.odoEndKm)
+        assertEquals(6, merged.fuelBarsStart)
+        assertEquals(5, merged.fuelBarsEnd)
     }
 }

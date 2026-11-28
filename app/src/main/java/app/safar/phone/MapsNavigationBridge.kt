@@ -69,6 +69,9 @@ class MapsNavigationBridge(
         core.update { it.copy(active = true, waiting = false, turn = turn) }
     }
 
+    /** The notification listener is connected: start reading Maps' turn icons in the background. */
+    fun prewarmIcons() = icons.prewarm()
+
     /** Maps removed its navigation notification: the BLE session sends the "ended" frame. */
     fun onRemoved() {
         if (core.value.active) log.info("maps.ended")

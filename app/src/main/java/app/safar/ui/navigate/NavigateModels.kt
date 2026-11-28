@@ -53,8 +53,6 @@ fun PlaceSource.viaWord(): String = when (this) {
     PlaceSource.MAPS -> "via Maps"
     PlaceSource.HERE -> "GPS"
     PlaceSource.TYPED -> "address"
-    PlaceSource.PARKED -> "parked"
-    PlaceSource.TRIP -> "ride end"
 }
 
 /** Saved places in rider order, then the last parked spot if there is one. */

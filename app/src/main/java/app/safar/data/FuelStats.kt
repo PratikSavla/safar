@@ -97,8 +97,6 @@ fun validateFuelUp(
 
 /** One full-to-full segment. [atMillis] is the time of the closing full fill. */
 data class MileageSegment(
-    val fromOdo: Int,
-    val toOdo: Int,
     val km: Int,
     val litres: Double,
     val kmpl: Double,
@@ -115,7 +113,7 @@ fun mileageSegments(fuelUps: List<FuelUp>): List<MileageSegment> {
         if (!f.full) continue
         if (start != null && f.odometerKm > start.odometerKm) {
             val km = f.odometerKm - start.odometerKm
-            out += MileageSegment(start.odometerKm, f.odometerKm, km, jsRound(litres, 2), jsRound(km / litres), f.atMillis)
+            out += MileageSegment(km, jsRound(litres, 2), jsRound(km / litres), f.atMillis)
         }
         start = f
         litres = 0.0
@@ -195,7 +193,8 @@ fun fuelStats(
 ): FuelStats {
     val tank = tankLitres(settings, model)
     val sorted = fuelUps.sortedWith(byOdo)
-    val odoNow = cluster?.odometerKm ?: sorted.lastOrNull()?.odometerKm
+    // A fuel-up typed after the last ride is newer than the reading kept from it (see newestOdometer).
+    val odoNow = newestOdometer(cluster, live = false, fuelUps)?.km
     val segs = mileageSegments(fuelUps)
     val m = mileage(segs)
     val lastFull = sorted.lastOrNull { it.full }

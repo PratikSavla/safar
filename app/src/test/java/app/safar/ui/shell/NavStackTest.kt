@@ -12,6 +12,15 @@ class NavStackTest {
     private fun routes(s: NavStack) = s.entries.map { it.route }
 
     @Test
+    fun withoutDropsOnlyTheGivenPagesAndKeepsIds() {
+        val s = NavStack().go(Route.Home).go(Route.Log).go(Route.Fuel)
+        val next = s.without(NavStack.DEV_ROUTES)
+        assertEquals(listOf(Route.Home, Route.Fuel), routes(next))
+        assertEquals(listOf(s.entries[0].id, s.entries[2].id), next.entries.map { it.id })
+        assertEquals(s.nextId, next.nextId)
+    }
+
+    @Test
     fun goPushesAndBackPops() {
         val s = NavStack().resetTo(Route.Home).go(Route.Fuel).go(Route.FuelUp())
         assertEquals(listOf(Route.Home, Route.Fuel, Route.FuelUp()), routes(s))

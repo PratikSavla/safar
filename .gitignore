@@ -42,3 +42,6 @@ docs/
 ux/
 .claude/
 CLAUDE.md
+
+# Personal photo exports dropped next to the repo
+immich-*/

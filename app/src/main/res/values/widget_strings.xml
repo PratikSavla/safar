@@ -3,4 +3,11 @@
     <!-- Home-screen widget (ui/widget). -->
     <string name="widget_label">Safar bike</string>
     <string name="widget_description">Your bike’s connection, odometer, fuel, range and the next turn</string>
+    <!-- Widget picker preview (safar_widget_preview): sample values, not the rider's. -->
+    <string name="widget_preview_title" translatable="false">Safar</string>
+    <string name="widget_preview_odometer_label">ODOMETER</string>
+    <string name="widget_preview_odometer" translatable="false">12,345 km</string>
+    <string name="widget_preview_trip" translatable="false">TRIP A  142.6 km</string>
+    <string name="widget_preview_range" translatable="false">180 km</string>
+    <string name="widget_preview_footer">Tap to open Safar</string>
 </resources>

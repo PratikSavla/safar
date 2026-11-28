@@ -11,6 +11,9 @@ import app.safar.core.AppContainer
 import app.safar.data.Settings
 import app.safar.data.ThemeMode
 import app.safar.ui.alerts.NotificationAccessRow
+import app.safar.ui.alerts.WhatsAppAlert
+import app.safar.ui.alerts.WhatsAppSwitchRow
+import app.safar.ui.alerts.whatsAppSwitch
 import app.safar.ui.art.AtlasIcons
 import app.safar.ui.components.AtlasPage
 import app.safar.ui.components.DevOnly
@@ -99,7 +102,7 @@ internal fun SettingsContent(
         }
         SectionHeader("Speed")
         SpeedBlock(state, actions.onSettings, actions.onSpeed)
-        AlertSection(state.settings, actions.onSettings)
+        AlertSection(state.settings, access.whatsAppInstalled, actions.onSettings)
         RidingSection(state.settings, actions.onSettings)
         FuelSection(state, actions)
         SectionHeader("Theme")
@@ -125,16 +128,13 @@ internal fun SettingsContent(
 }
 
 @Composable
-private fun AlertSection(s: Settings, onSettings: (String, (Settings) -> Settings) -> Unit) {
+private fun AlertSection(s: Settings, whatsApp: Boolean, onSettings: (String, (Settings) -> Settings) -> Unit) {
     SectionHeader("Alerts on your bike")
     SwitchRow("Phone calls", s.alertCalls, { v -> onSettings("call alerts") { it.copy(alertCalls = v) } }, subtitle = SwitchCopy.PHONE_CALLS)
-    SwitchRow("WhatsApp calls", s.alertWhatsAppCalls, { v -> onSettings("WhatsApp call alerts") { it.copy(alertWhatsAppCalls = v) } }, subtitle = SwitchCopy.WHATSAPP_CALLS)
-    SwitchRow(
-        "WhatsApp messages",
-        s.alertWhatsAppMessages,
-        { v -> onSettings("WhatsApp message alerts") { it.copy(alertWhatsAppMessages = v) } },
-        subtitle = SwitchCopy.WHATSAPP_MESSAGES,
-    )
+    WhatsAppSwitchRow(whatsAppSwitch(WhatsAppAlert.CALLS, s, whatsApp)) { v -> onSettings("WhatsApp call alerts") { it.copy(alertWhatsAppCalls = v) } }
+    WhatsAppSwitchRow(whatsAppSwitch(WhatsAppAlert.MESSAGES, s, whatsApp)) { v ->
+        onSettings("WhatsApp message alerts") { it.copy(alertWhatsAppMessages = v) }
+    }
     SwitchRow("SMS", false, {}, subtitle = Phrases.COMING_SOON, enabled = false, divider = false)
 }
 

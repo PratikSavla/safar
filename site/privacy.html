@@ -54,7 +54,7 @@
 
 <main id="main" class="policy">
   <h1>Privacy Policy</h1>
-  <p class="updated">Effective date: 27 November 2026 · Applies to Safar (<code>in.savlab.safar</code>)</p>
+  <p class="updated">Effective date: 28 November 2026 · Applies to Safar (<code>in.savlab.safar</code>)</p>
 
   <div class="summary-box">
     <strong>In short:</strong> Safar has no user accounts, no backend servers, no analytics, no crash-reporting SDKs, and no advertising. All riding, location, fuel, service, and document data stays strictly on your phone.
@@ -63,6 +63,8 @@
   <h2>1. Data We Collect or Transmit</h2>
   <p>We do <strong>not</strong> collect, store, or transmit any personal data to our own servers or third-party analytics providers. We have no servers.</p>
   <p>All app data—including trip logs, GPS routes, fuel fill-ups, service reminders, saved places, parked location, settings, and bike papers (RC, insurance, PUC, licence)—is stored locally on your device in an app-private Room database, DataStore preferences, and app-private file storage.</p>
+  <p>Data leaves your phone only when you export it yourself—an export of all data (<code>.zip</code>) or of the debug log—and pick where it goes in Android's share sheet. Safar never uploads anything on its own.</p>
+  <p><strong>Debug log:</strong> the debug log is off unless you turn it on in Developer mode (turning Developer mode off also turns it off). While it is on, Safar keeps the Bluetooth frames it exchanges with the bike, and app events, in app-private storage on your phone until you clear them. Some frames carry a caller's or the rider's name, and some events carry Google Maps turn texts and place names. When you export the log with <strong>Hide names</strong> on, names and places in the file are replaced with <code>*</code>.</p>
 
   <h2>2. Permissions and How They Are Used</h2>
   <p>Safar requests only the Android permissions required for its companion features. Every permission is optional until you enable the feature that uses it:</p>
@@ -71,7 +73,7 @@
     <li><strong>Location (<code>ACCESS_FINE_LOCATION</code>, <code>ACCESS_COARSE_LOCATION</code>, <code>FOREGROUND_SERVICE_LOCATION</code>):</strong> Used while riding to record trip distance, speed, route tracks, and your parked location when the bike disconnects. Location data never leaves your phone.</li>
     <li><strong>Phone, Call Log &amp; Contacts (<code>READ_PHONE_STATE</code>, <code>READ_CALL_LOG</code>, <code>READ_CONTACTS</code>):</strong> Used solely to detect incoming or missed calls and resolve the caller's name locally so it can be shown on your bike's display. Call logs and contacts are never stored by Safar or sent off-device.</li>
     <li><strong>Notification Access (<code>BIND_NOTIFICATION_LISTENER_SERVICE</code>):</strong> Used locally to read turn-by-turn navigation updates from Google Maps and incoming call/message alerts from WhatsApp so they can be forwarded to your bike's display. Only the sender/caller name and count are sent to the display—never message contents.</li>
-    <li><strong>Notifications &amp; Foreground Services (<code>POST_NOTIFICATIONS</code>, <code>FOREGROUND_SERVICE_CONNECTED_DEVICE</code>):</strong> Used to keep the Bluetooth link alive reliably while riding and to show local reminders for low fuel, service intervals, and expiring documents.</li>
+    <li><strong>Notifications &amp; Foreground Services (<code>POST_NOTIFICATIONS</code>, <code>FOREGROUND_SERVICE_CONNECTED_DEVICE</code>):</strong> Used to keep the Bluetooth link alive reliably while riding and to show reminders for low fuel, service due, and expiring papers. These reminders are local notifications worked out on your phone; no push service is involved.</li>
   </ul>
 
   <h2>3. Third-Party Services &amp; Android Backups</h2>
@@ -81,7 +83,8 @@
   </ul>
 
   <h2>4. Your Control Over Your Data</h2>
-  <p>In <strong>Settings → Your data</strong>, you can export all of your data into a portable <code>.zip</code> archive at any time, import a previous backup, or permanently delete all data stored by Safar in one tap. Uninstalling the app also removes all local app data.</p>
+  <p>In <strong>Settings → Your data</strong>, you can export all of your data into a portable <code>.zip</code> archive at any time, import a previous export, or permanently delete all data stored by Safar after confirming by typing <code>DELETE</code>. Uninstalling the app also removes all local app data.</p>
+  <p>The export holds your rides (with their stops, notes and routes), fuel fill-ups, service items and history, bike papers with their files, saved places, the parked spot, your settings and the paired bike's name. It does not hold your bike photo or your bike's Bluetooth address.</p>
 
   <h2>5. Children's Privacy</h2>
   <p>Safar is designed for licensed motorcycle and scooter riders and is not directed at children under 13.</p>

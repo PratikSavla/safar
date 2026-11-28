@@ -13,6 +13,7 @@ import app.safar.ui.testing.MainDispatcherRule
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import kotlin.test.assertEquals
@@ -37,6 +38,7 @@ class DataViewModelTest {
         var restored: StagedBackup? = null
         var discarded: StagedBackup? = null
         var refuse: String? = null
+        var failWipe = false
         val staged = StagedBackup(BackupManifest("safar-backup", 1), BackupData(trips = listOf(TripDto(id = 1))), File("unused"), 0)
 
         override suspend fun export(out: OutputStream, appVersion: String, nowMillis: Long): BackupCounts {
@@ -51,7 +53,10 @@ class DataViewModelTest {
 
         override suspend fun restore(staged: StagedBackup, todayEpochDay: Long) { restored = staged }
         override suspend fun discard(staged: StagedBackup) { discarded = staged }
-        override suspend fun wipe() { wipes++ }
+        override suspend fun wipe() {
+            if (failWipe) throw IOException("disk")
+            wipes++
+        }
     }
 
     private val data = FakeUserData()
@@ -117,5 +122,31 @@ class DataViewModelTest {
         assertEquals("This file isn’t a Safar export.", vm.notices.current.value?.second)
         assertNull(vm.state.value.offer)
         assertFalse(vm.wiped.value)
+    }
+
+    @Test
+    fun aFailedWipeKeepsTheBikePaired() = runTest {
+        data.failWipe = true
+        vm.state.launchIn(backgroundScope + UnconfinedTestDispatcher(testScheduler))
+        vm.wipe()
+        assertEquals(0, forgot)
+        assertEquals(0, cleared)
+        assertFalse(vm.wiped.value)
+        assertEquals("Couldn’t delete everything. Try again.", vm.notices.current.value?.second)
+    }
+
+    @Test
+    fun confirmingAfterARideStartedKeepsTheOfferAndSaysWhy() = runTest {
+        vm.state.launchIn(backgroundScope + UnconfinedTestDispatcher(testScheduler))
+        vm.read { ByteArrayInputStream(byteArrayOf()) }
+        ride.state.value = RideState(recordingTripId = 7)
+        vm.confirmImport()
+        assertNull(data.restored)
+        assertEquals(1, vm.state.value.offer?.counts?.trips)
+        assertEquals(lockReason(ride.state.value), vm.notices.current.value?.second)
+        ride.state.value = RideState()
+        vm.confirmImport()
+        assertEquals(data.staged, data.restored)
+        assertNull(vm.state.value.offer)
     }
 }

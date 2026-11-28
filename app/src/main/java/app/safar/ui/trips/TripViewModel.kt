@@ -4,11 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.safar.core.BikeState
 import app.safar.core.RideState
+import app.safar.data.TRIP_NOTE_MAX
 import app.safar.data.TrackPoint
 import app.safar.data.Trip
 import app.safar.data.TripRepository
 import app.safar.data.TripStop
-import app.safar.data.withTrackStats
 import app.safar.ui.vm.Notices
 import app.safar.ui.vm.launchLogged
 import kotlinx.coroutines.Dispatchers
@@ -20,11 +20,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.ZoneId
 
 private const val TAG = "TripViewModel"
 private const val DEFAULT_BARS = 6
-private const val NOTE_MAX = 400
+/** How long [TripViewModel.endTrip] waits for the tracker to finish the trip before saying it ended. */
+private const val END_WAIT_MS = 5_000L
 
 /** Why the ride being recorded cannot be deleted; shown on the page and as a toast. */
 internal const val RECORDING_DELETE = "Still recording. You can delete this ride once it ends."
@@ -84,23 +86,33 @@ class TripViewModel(
     }
 
     fun saveNote(input: String) {
-        val note = input.trim().take(NOTE_MAX).ifEmpty { null }
+        val note = input.trim().take(TRIP_NOTE_MAX).ifEmpty { null }
         launchLogged(TAG, "note on trip $tripId", { notices.post("Couldn’t save the note. Try again.") }) {
             trips.setNote(tripId, note)
             notices.post(if (note == null) "Note removed" else "Note saved")
         }
     }
 
-    /** Ends a recording ride early. */
+    /** Names stop [stopId], trimmed to [app.safar.ui.trips.STOP_LABEL_MAX]; blank clears the name. */
+    fun renameStop(stopId: Long, input: String) {
+        val label = cleanStopLabel(input)
+        launchLogged(TAG, "name of stop $stopId on trip $tripId", { notices.post("Couldn’t name the stop. Try again.") }) {
+            trips.renameStop(stopId, label)
+            notices.post(if (label == null) "Stop name removed" else "Stop named")
+        }
+    }
+
+    /**
+     * Ends a recording ride early. The ride tracker finishes (or, when too short, deletes) the trip; the notice
+     * waits for that outcome.
+     */
     fun endTrip() {
         launchLogged(TAG, "end trip $tripId", { notices.post("Couldn’t end the ride. Try again.") }) {
-            val trip = current ?: trips.trip(tripId).first() ?: return@launchLogged
-            val track = trips.track(tripId).first()
-            val counted = trip.withTrackStats(track)
-            val endAt = track.maxOfOrNull { it.atMillis } ?: now()
-            trips.update(counted.copy(endMillis = endAt))
             onStopTrip()
-            notices.post("Ride ended")
+            val gone = withTimeoutOrNull(END_WAIT_MS) {
+                trips.trip(tripId).first { it == null || it.endMillis != null } == null
+            }
+            notices.post(if (gone == true) "Ride ended. Too short to keep." else "Ride ended")
         }
     }
 

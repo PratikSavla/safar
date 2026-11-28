@@ -10,10 +10,7 @@ import java.time.LocalTime
 const val PHONE_STATUS_TYPE = '3'
 const val RIDER_TYPE = '6'
 
-/** App v2.15: 2 s timer, 3 writes with 150 ms gaps. App v7.6 timing is in [Timing]. */
-const val STATUS_PERIOD_MS = 2000L
-const val STATUS_REPEAT = 3
-const val STATUS_GAP_MS = 150L
+// The helper's App v2.15 status timing (2 s, 3 writes, 150 ms gaps) is not ported: Safar sends at [Timing].
 
 /**
  * Type '6': rider name. Send on the first timer tick after notify is on.

@@ -39,8 +39,11 @@ interface BikeScanner {
     val scanning: StateFlow<Boolean>
     fun nameOf(address: String): String?
 
-    /** Starts a new scan. Returns false (and logs why) when it cannot scan. */
-    fun start(): Boolean
+    /**
+     * Starts a new scan. Returns false (and logs why) when it cannot scan. [name] null is the rider's open scan;
+     * a name scans for that bike only, with a filter Android keeps running while the screen is off.
+     */
+    fun start(name: String? = null): Boolean
     fun stop()
 }
 

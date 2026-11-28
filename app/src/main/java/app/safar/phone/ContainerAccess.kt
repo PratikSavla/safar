@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import app.safar.core.AppContainer
+import app.safar.core.BikeController
 import app.safar.core.ClusterOutbox
 import kotlinx.coroutines.delay
 import java.util.concurrent.atomic.AtomicBoolean
@@ -38,6 +39,14 @@ internal fun outboxOrNull(): ClusterOutbox? = try {
     AppContainer.outbox
 } catch (e: UninitializedPropertyAccessException) {
     if (outboxWarned.compareAndSet(false, true)) Log.w(TAG, "Cluster outbox not installed; alerts are not sent", e)
+    null
+}
+
+/** `AppContainer.bike`, or null (logged) while the BLE layer is not installed. */
+internal fun bikeOrNull(): BikeController? = try {
+    AppContainer.bike
+} catch (e: UninitializedPropertyAccessException) {
+    Log.w(TAG, "Bike layer not installed; permission changes are not passed on", e)
     null
 }
 

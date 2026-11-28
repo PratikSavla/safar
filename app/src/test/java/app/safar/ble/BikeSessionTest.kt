@@ -191,6 +191,21 @@ class BikeSessionTest {
     }
 
     @Test
+    fun countsSentAgainAfterConnectLeaveARingingCallRinging() = runTest {
+        alerts.value = AlertsState(missed = AlertCounter(2, "Alex", AlertSource.PHONE))
+        val (s, _) = session()
+        s.start()
+        s.sendCall("Rider", AlertSource.WHATSAPP, answered = false)
+        advanceTimeBy(5_500)
+        val missed = sent.filter { messageType(it.second) == '4' }
+        assertEquals(listOf(2_000L, 2_200L), missed.map { it.first })
+        assertEquals(2, missed[0].second[3].toInt())
+        val rings = sent.filter { messageType(it.second) == '2' }.map { it.first }
+        assertEquals(listOf(0L, 1_000L, 2_000L, 3_000L, 4_000L, 5_000L), rings)
+        assertTrue("Alert counts sent again" in log.events)
+    }
+
+    @Test
     fun messageIsSentThreeTimes200msApart() = runTest {
         val (s, _) = session()
         s.sendMessages("Alex", 3, AlertSource.WHATSAPP)

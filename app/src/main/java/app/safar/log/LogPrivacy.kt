@@ -18,8 +18,8 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * "Hide names" for log exports (docs 12.6, 12.7): name bytes in frames '2', '4', '5', '6' become '*' and
- * the checksum is calculated again; person names, bike names, MAC addresses and serials in event details are
- * masked. Other layers must put such values under one of the keys below so the export can hide them.
+ * the checksum is calculated again; person names, places (Google Maps turn texts), bike names, MAC addresses
+ * and serials in event details are masked. Other layers must put such values under one of the keys below so the export can hide them.
  */
 object LogPrivacy {
     private const val TAG = "SafarLog"
@@ -30,6 +30,12 @@ object LogPrivacy {
 
     /** Detail keys whose whole value is a person's name (caller, sender, rider). */
     val NAME_KEYS: Set<String> = setOf("name", "caller", "sender", "rider", "contact", "person")
+
+    /**
+     * Detail keys holding a place or a Maps turn text ("Turn left onto Main Rd", a destination label).
+     * Masked completely, like names.
+     */
+    val PLACE_KEYS: Set<String> = setOf("title", "text", "subText", "shortCriticalText", "label", "instruction")
 
     /** Detail keys holding a cluster BLE name. The model code (first 5 chars) stays, the rest is masked. */
     val BIKE_KEYS: Set<String> = setOf("bike", "bikeName", "device")
@@ -82,7 +88,7 @@ object LogPrivacy {
 
     /** Masked value for one event detail, or the value unchanged when [key] is not sensitive. */
     fun maskDetail(key: String, value: String): String = when (key) {
-        in NAME_KEYS, in SERIAL_KEYS -> maskAll(value)
+        in NAME_KEYS, in PLACE_KEYS, in SERIAL_KEYS -> maskAll(value)
         in BIKE_KEYS -> maskBikeName(value)
         in ADDRESS_KEYS -> maskAddress(value)
         else -> value

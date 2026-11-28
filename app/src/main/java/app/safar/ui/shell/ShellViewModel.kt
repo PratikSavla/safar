@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -45,6 +46,7 @@ class ShellViewModel(
     private val _stack = MutableStateFlow(NavStack.decode(saved.get<ArrayList<String>>(KEY_STACK), saved.get<Long>(KEY_NEXT_ID)))
     val stack: StateFlow<NavStack> = _stack.asStateFlow()
 
+    private val outside = MutableStateFlow<Route?>(null)
     private val stores = HashMap<Long, ViewModelStore>()
     private val _events = Channel<ShellEvent>(Channel.BUFFERED)
     val events: Flow<ShellEvent> = _events.receiveAsFlow()
@@ -66,14 +68,24 @@ class ShellViewModel(
         settings, viewModelScope,
         object : StartRoute.Nav {
             override val stack: NavStack get() = _stack.value
-            override fun go(route: Route) = this@ShellViewModel.go(route)
             override fun resetTo(route: Route) = this@ShellViewModel.resetTo(route)
         },
     )
 
     init {
-        if (_stack.value.entries.isEmpty()) start.decide()
+        if (_stack.value.entries.isEmpty()) start.decide() else dropDevPagesIfOff()
         viewModelScope.launch { watchRide() }
+        viewModelScope.launch { openFromOutside() }
+    }
+
+    /** A restored stack may hold Log or Icon test from when Developer mode was on: drop them if it is off now. */
+    private fun dropDevPagesIfOff() {
+        if (_stack.value.entries.none { it.route in NavStack.DEV_ROUTES }) return
+        viewModelScope.launch {
+            if (settings.current().developerMode) return@launch
+            val next = _stack.value.without(NavStack.DEV_ROUTES)
+            if (next.entries.isEmpty()) start.decide() else update(next)
+        }
     }
 
     override fun go(route: Route) = update(_stack.value.go(route))
@@ -85,9 +97,12 @@ class ShellViewModel(
     /** Text shared from Google Maps (ACTION_SEND): opens "save a place" once the start page is known. */
     fun openShared(text: String) = open(Route.Place(sharedText = text))
 
-    /** Opens [route] from outside the app (a notification), once the start page is known. */
+    /**
+     * Opens [route] from outside the app (a notification, the widget, a share) once the start page is known
+     * and the rider is onboarded and past pairing. Until then it waits; a later open replaces it.
+     */
     fun open(route: Route) {
-        if (_stack.value.entries.isEmpty()) start.then(route) else go(route)
+        outside.value = route
     }
 
     fun toast(message: String) {
@@ -111,6 +126,15 @@ class ShellViewModel(
         saved[KEY_NEXT_ID] = next.nextId
         prev.removedIn(next).forEach { id -> stores.remove(id)?.clear() }
         if (_autoRide.value && prev.top?.route == Route.Ride && next.top?.route != Route.Ride) setAutoRide(false)
+    }
+
+    private suspend fun openFromOutside() {
+        combine(outside, _stack, settings.settings) { route, s, set -> openNow(route, set.onboarded, s.top?.route) }
+            .filterNotNull()
+            .collect { route ->
+                outside.value = null
+                go(route)
+            }
     }
 
     private suspend fun watchRide() {

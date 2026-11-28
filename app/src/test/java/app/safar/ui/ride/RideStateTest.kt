@@ -3,12 +3,14 @@ package app.safar.ui.ride
 import app.safar.core.ActiveCall
 import app.safar.core.AlertSource
 import app.safar.core.AlertsState
+import app.safar.core.BikeCatalog
 import app.safar.core.BikeState
 import app.safar.core.LinkState
 import app.safar.core.NavSnapshot
 import app.safar.core.NavState
 import app.safar.core.NavStatusCode
 import app.safar.core.RideState
+import app.safar.core.SavedBike
 import app.safar.data.Settings
 import app.safar.ui.components.ValueOrigin
 import app.safar.ui.format.ValueSource
@@ -31,6 +33,16 @@ class RideStateTest {
         assertTrue(rideUi(bike, RideState(speedKmh = 64.6f), NavState(), AlertsState(), s).overLimit)
         assertFalse(rideUi(bike, RideState(speedKmh = 59.4f), NavState(), AlertsState(), s).overLimit)
         assertFalse(rideUi(bike, RideState(speedKmh = 90f), NavState(), AlertsState(), Settings()).overLimit)
+    }
+
+    @Test
+    fun speedAlertUsesTheLimitTheClusterGetsClampedToTheModelRange() {
+        val scooter = BikeState(saved = SavedBike("SAS01A1B2C3D", "00:00:00:00:00:02", BikeCatalog.forBleName("SAS01A1B2C3D")))
+        val s = Settings(speedAlertOn = true, speedAlertKmh = 150) // above the scooter range 5..120
+        assertTrue(rideUi(scooter, RideState(speedKmh = 125f), NavState(), AlertsState(), s).overLimit)
+        assertFalse(rideUi(scooter, RideState(speedKmh = 119f), NavState(), AlertsState(), s).overLimit)
+        val low = Settings(speedAlertOn = true, speedAlertKmh = 3) // below the scooter range: 5
+        assertTrue(rideUi(scooter, RideState(speedKmh = 6f), NavState(), AlertsState(), low).overLimit)
     }
 
     @Test

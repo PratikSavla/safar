@@ -35,14 +35,11 @@ class DocumentExpiryTest {
     }
 
     @Test
-    fun expiryStatesAndPhrases() {
+    fun expiryStates() {
         assertEquals(ExpiryState.NONE, expiryState(today, null))
         assertEquals(ExpiryState.OK, expiryState(today, today + 31))
         assertEquals(ExpiryState.SOON, expiryState(today, today))
         assertEquals(ExpiryState.EXPIRED, expiryState(today, today - 1))
-        assertEquals("expires today", expiryPhrase(today, today))
-        assertEquals("expires in 6 days", expiryPhrase(today, today + 6))
-        assertEquals("expired 3 days ago", expiryPhrase(today, today - 3))
     }
 
     @Test

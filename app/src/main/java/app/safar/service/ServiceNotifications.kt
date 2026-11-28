@@ -18,6 +18,9 @@ import app.safar.R
 object ServiceNotifications {
     const val CHANNEL_ID = "bike_link"
     const val NOTIFICATION_ID = 1001
+
+    /** "Couldn't find your bike": left behind when the service stops because reconnects gave up. */
+    private const val LOST_ID = 1003
     private const val CHANNEL_NAME = "Connection to your bike"
     private const val REQUEST_OPEN = 1
     private const val REQUEST_DISCONNECT = 2
@@ -49,7 +52,9 @@ object ServiceNotifications {
     }
 
     /** Updates the shown notification. Skipped without POST_NOTIFICATIONS (API 33+): nothing is visible anyway. */
-    fun update(context: Context, notification: Notification) {
+    fun update(context: Context, notification: Notification) = notify(context, NOTIFICATION_ID, notification)
+
+    private fun notify(context: Context, id: Int, notification: Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -57,10 +62,27 @@ object ServiceNotifications {
             return
         }
         try {
-            context.getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification)
+            context.getSystemService(NotificationManager::class.java)?.notify(id, notification)
         } catch (e: SecurityException) {
             Log.w(TAG, "Updating the bike link notification was refused", e)
         }
+    }
+
+    /** A dismissible note in place of the ongoing one, which goes away with the service. Tapping opens the app. */
+    fun showLost(context: Context, content: NotificationContent) {
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_safar)
+            .setContentTitle(content.title)
+            .setContentText(content.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(content.text))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+        openAppIntent(context)?.let(builder::setContentIntent)
+        notify(context, LOST_ID, builder.build())
+    }
+
+    fun cancelLost(context: Context) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(LOST_ID)
     }
 
     private fun openAppIntent(context: Context): PendingIntent? {

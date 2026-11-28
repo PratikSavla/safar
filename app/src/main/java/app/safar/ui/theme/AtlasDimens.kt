@@ -22,8 +22,6 @@ data class AtlasDimens(
     val rowHeight: Dp = 64.dp,
     /** Default icon size (`.ico`). */
     val icon: Dp = 22.dp,
-    /** Hairline width. */
-    val hairline: Dp = 1.dp,
     /** Ink outline width (ghost buttons, segmented control). */
     val outline: Dp = 1.5.dp,
 )

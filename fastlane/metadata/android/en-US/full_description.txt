@@ -12,15 +12,15 @@ KEY FEATURES
 • Smart Call & WhatsApp Alerts: See who is calling, missed call counts, and WhatsApp call or message alerts on your dash. Only the caller's name and count are sent to the display — never your message text.
 • Auto Ride Mode: Launches a clean, high-contrast, glanceable riding screen automatically when you start moving, with optional keep-screen-on.
 • Live Bike Telemetry: View connection status, odometer, Trip A/B, fuel bars, and engine temperature synced from the bike.
-• Trip & Route Log: Automatically records rides with start time, distance, average/top speed, and GPS route map.
+• Trip & Route Log: Automatically records rides with start time, distance, average/top speed, and GPS route map. Start a ride by hand when you want, name your stops, add notes, and merge rides that belong together.
 • Fuel & Mileage Tracker: Log fill-ups by litres or price per litre, track real-world mileage, estimate remaining range, and get low-fuel alerts.
-• Service & Paper Reminders: Track oil, chain, air filter, brake, and tyre intervals by kilometres or time. Store RC, insurance, PUC, and licence papers with 30-day and 7-day expiry reminders.
+• Service & Paper Reminders: Track oil, chain, air filter, brake, and tyre intervals by kilometres or time, with a notification when a service is due. Store RC, insurance, PUC, and licence papers with 30-day and 7-day expiry reminders.
 • Parked Location & Home Widget: Automatically saves where you parked when the ignition turns off, plus a home-screen widget for quick bike status.
-• Full Data Ownership: Export everything (trips, fuel, service, places, papers, settings) to a single portable .zip file, import anytime, or delete all data in one tap.
+• Full Data Ownership: Export everything (trips with stops and notes, fuel, service history, places, papers, settings) to a single portable .zip file, import anytime, or delete all data after a confirm step.
 
 PRIVACY BY DESIGN
 • No account required. No backend servers. No analytics or crash trackers.
-• All riding, fuel, location, and document data stays strictly on your phone.
+• All riding, fuel, location, and document data stays on your phone. It leaves only when you export it yourself.
 • Open-source software licensed under GNU GPLv3.
 
 PERMISSIONS EXPLAINED

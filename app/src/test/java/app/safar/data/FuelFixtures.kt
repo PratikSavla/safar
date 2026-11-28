@@ -25,6 +25,6 @@ object FuelFixtures {
 
     fun cluster(odo: Int, bars: Int?, at: Long = NOW) = ClusterReading(
         speedKmh = 0, odometerKm = odo, tripAKm = 84.6, tripBKm = 462.3, fuelBars = bars,
-        gear = 'N', raw23 = 0x4E, raw25 = 29, receivedAtMillis = at,
+        raw25 = 29, receivedAtMillis = at,
     )
 }

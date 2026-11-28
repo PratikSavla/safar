@@ -100,10 +100,16 @@ internal fun AlertsContent(
 private fun AlertSwitches(state: AlertsScreenState, access: AccessStatus, actions: AlertsActions) {
     val s = state.settings
     SwitchRow("Phone calls", s.alertCalls, actions.onCalls, subtitle = SwitchCopy.PHONE_CALLS)
-    SwitchRow("WhatsApp calls", s.alertWhatsAppCalls, actions.onWhatsAppCalls, subtitle = SwitchCopy.WHATSAPP_CALLS)
-    SwitchRow("WhatsApp messages", s.alertWhatsAppMessages, actions.onWhatsAppMessages, subtitle = SwitchCopy.WHATSAPP_MESSAGES)
+    WhatsAppSwitchRow(whatsAppSwitch(WhatsAppAlert.CALLS, s, access.whatsAppInstalled), actions.onWhatsAppCalls)
+    WhatsAppSwitchRow(whatsAppSwitch(WhatsAppAlert.MESSAGES, s, access.whatsAppInstalled), actions.onWhatsAppMessages)
     SwitchRow("SMS", false, {}, subtitle = Phrases.COMING_SOON, enabled = false)
     NotificationAccessRow(access.notificationAccess, actions.onAccess, divider = false)
+}
+
+/** A [WhatsAppSwitch] as a [SwitchRow]. Shared with Settings. */
+@Composable
+fun WhatsAppSwitchRow(row: WhatsAppSwitch, onChange: (Boolean) -> Unit) {
+    SwitchRow(row.title, row.checked, onChange, subtitle = row.subtitle, enabled = row.enabled)
 }
 
 /**

@@ -10,10 +10,12 @@ import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import app.safar.MainActivity
 import app.safar.R
 import app.safar.core.BikeState
 import app.safar.core.DebugLog
 import app.safar.data.Settings
+import app.safar.ui.shell.OpenTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -40,6 +42,11 @@ object LowFuelNotifier {
         }
     }
 
+    /** Removes the reminder on screen ("Delete everything"). */
+    fun cancel(context: Context) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+    }
+
     private fun post(context: Context, log: DebugLog) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -60,7 +67,7 @@ object LowFuelNotifier {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
-        openApp(context)?.let(builder::setContentIntent)
+        builder.setContentIntent(openFuel(context))
         try {
             manager.notify(NOTIFICATION_ID, builder.build())
             log.event("Low-fuel reminder shown")
@@ -70,8 +77,8 @@ object LowFuelNotifier {
         }
     }
 
-    private fun openApp(context: Context): PendingIntent? {
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
-        return PendingIntent.getActivity(context, REQUEST_OPEN, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    private fun openFuel(context: Context): PendingIntent {
+        val intent = MainActivity.openIntent(context, OpenTarget.FUEL)
+        return PendingIntent.getActivity(context, REQUEST_OPEN, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }

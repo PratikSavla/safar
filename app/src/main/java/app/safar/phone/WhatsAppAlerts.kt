@@ -57,25 +57,37 @@ class WhatsAppAlerts(
     /**
      * The listener (re)connected: records the chat and missed-call notifications already posted, without
      * frames, so a later re-post counts only new messages. Counts of notifications removed while the listener
-     * was away drop as on [removed].
+     * was away drop as on [removed]; a call that ended meanwhile stops ringing on the cluster.
      */
     @Synchronized
     fun seed(active: List<WaNotification>) {
         val unread = HashMap<String, Int>()
         val missed = HashMap<String, Int>()
+        val calls = HashSet<String>()
         for (n in active) {
             when (classifyWhatsApp(n)) {
                 WaKind.MESSAGE -> unread[n.key] = unreadCount(n)
                 WaKind.MISSED_CALL -> missed[n.key] = missedCount(n)
-                else -> Unit
+                WaKind.CALL_RINGING, WaKind.CALL_ONGOING -> calls += n.key
+                WaKind.IGNORE -> Unit
             }
         }
+        seedCalls(calls)
         missedByKey.clear()
         missedByKey.putAll(missed)
         unreadByKey.clear()
         unreadByKey.putAll(unread)
         center.whatsAppMissedLeft(missed.values.sum())
         center.whatsAppMessagesLeft(unread.values.sum())
+    }
+
+    /** Call notifications posted now are [calls]; with none left, a call we knew of has ended. */
+    private fun seedCalls(calls: Set<String>) {
+        val hadCall = callKeys.isNotEmpty() || ringing != null
+        callKeys.clear()
+        callKeys.addAll(calls)
+        if (ringing?.key !in calls) ringing = null
+        if (calls.isEmpty() && hadCall) center.callEnded(AlertSource.WHATSAPP)
     }
 
     private fun onRinging(n: WaNotification) {

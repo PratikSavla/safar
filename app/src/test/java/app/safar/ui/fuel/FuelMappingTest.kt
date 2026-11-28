@@ -119,5 +119,5 @@ class FuelMappingTest {
         assertEquals("41.8", jsNumber(41.8))
     }
 
-    private fun seg(kmpl: Double) = MileageSegment(0, 100, 100, 100 / kmpl, kmpl, 0)
+    private fun seg(kmpl: Double) = MileageSegment(100, 100 / kmpl, kmpl, 0)
 }

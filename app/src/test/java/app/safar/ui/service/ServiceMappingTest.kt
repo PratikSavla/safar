@@ -25,7 +25,7 @@ class ServiceMappingTest {
         val NOW = TODAY.atStartOfDay(UTC).toInstant().toEpochMilli()
     }
 
-    private fun reading(odo: Int, at: Long = 5_000) = ClusterReading(0, odo, 0.0, 0.0, 4, 'N', 0, 0, at)
+    private fun reading(odo: Int, at: Long = 5_000) = ClusterReading(0, odo, 0.0, 0.0, 4, 0, at)
 
     private fun fill(odo: Int, at: Long) = FuelUp(0, at, odo, 10.0, 1_000.0, true, OdoSource.MANUAL)
 
@@ -60,6 +60,14 @@ class ServiceMappingTest {
         val s = serviceUiState(listOf(coolant), BikeState(), RideState(), reminders = true, fuelUps = fills, nowMillis = NOW, zone = UTC)
         assertEquals("Due in 1,100 km, at 13,400 km", s.rows.single().line)
         assertEquals(0, s.needYou)
+    }
+
+    @Test
+    fun `a fuel-up typed after the last ride is the odometer now`() {
+        val kept = BikeState(lastCluster = reading(12_250))
+        assertEquals(OdoNowUi(12_400, 9_000, false, OdoFrom.FUEL_UP), odoNow(kept, items, listOf(fill(12_400, 9_000))))
+        assertEquals(OdoNowUi(12_250, 5_000, false, OdoFrom.LAST_RIDE), odoNow(kept, items, listOf(fill(12_200, 4_000))))
+        assertEquals(12_400, markDoneOdo(odoNow(kept, items, listOf(fill(12_400, 9_000))), oil))
     }
 
     @Test

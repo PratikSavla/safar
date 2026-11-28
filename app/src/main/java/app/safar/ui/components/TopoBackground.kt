@@ -41,7 +41,6 @@ data class TopoTransform(
         val Quiet = TopoTransform(150f, 300f, alpha = 0.45f)
         val Ride = TopoTransform(scale = 1.35f, alpha = 0.5f)
         val Onboarding = TopoTransform(-20f, 60f, scale = 1.15f)
-        val Hidden = TopoTransform(alpha = 0f)
     }
 }
 

@@ -50,7 +50,7 @@ fun TrackPointEntity.toModel() = TrackPoint(tripId = tripId, atMillis = atMillis
 
 fun TrackPoint.toEntity() = TrackPointEntity(tripId = tripId, atMillis = atMillis, lat = lat, lng = lng, speedKmh = speedKmh)
 
-fun TripStopEntity.toModel() = TripStop(tripId, index, lat, lng, atMillis, label)
+fun TripStopEntity.toModel() = TripStop(tripId, index, lat, lng, atMillis, label, id)
 fun TripStop.toEntity() = TripStopEntity(tripId = tripId, index = index, lat = lat, lng = lng, atMillis = atMillis, label = label)
 
 fun ServiceItemEntity.toModel() = ServiceItem(

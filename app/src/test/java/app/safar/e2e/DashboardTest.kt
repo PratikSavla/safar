@@ -42,7 +42,7 @@ class DashboardTest {
         val first = rig.manager.state.value
         assertEquals(1, first.framesReceived)
         assertEquals(
-            ClusterReading(0, 12_261, 84.6, 462.3, null, 'N', 'N'.code, 0x1D, CLOCK_BASE + firstAt),
+            ClusterReading(0, 12_261, 84.6, 462.3, null, 0x1D, CLOCK_BASE + firstAt),
             first.cluster,
             "first frame after connect: fuel ignored",
         )
@@ -52,7 +52,7 @@ class DashboardTest {
         rig.advance(Timing.CLUSTER_PERIOD_MS)
         val second = rig.manager.state.value
         assertEquals(2, second.framesReceived)
-        val expected = ClusterReading(62, 12_280, 103.4, 481.1, 3, '4', '4'.code, 0x1E, CLOCK_BASE + rig.time)
+        val expected = ClusterReading(62, 12_280, 103.4, 481.1, 3, 0x1E, CLOCK_BASE + rig.time)
         assertEquals(expected, second.cluster)
         assertEquals(expected, second.lastCluster)
         val decoded = decodeCluster(rig.bike.notified.last(), ChecksumMode.SUM)
@@ -119,7 +119,7 @@ class DashboardTest {
         rig.advance(Timing.CLUSTER_PERIOD_MS + 1_000)
 
         val reading = rig.manager.state.value.cluster
-        assertEquals(Triple(62, 5, 'D'), Triple(reading?.speedKmh, reading?.fuelBars, reading?.gear))
+        assertEquals(62 to 5, reading?.speedKmh to reading?.fuelBars)
         assertEquals(30, reading?.engineTempC, "byte 25 is the engine temperature in °C")
         rig.bike.inject(riding.encode(ChecksumMode.SUM))
         rig.advance(10)
@@ -131,14 +131,4 @@ class DashboardTest {
         rig.frames.status(rig.writes('3').first().bytes)
     }
 
-    @Test
-    fun nonLetterByte23GivesNoGear() = runTest {
-        val rig = BikeRig(this)
-        rig.bike.cluster = riding.copy(byte23 = 0x00)
-        rig.pairFromScan()
-        rig.advance(1_000)
-        val reading = rig.manager.state.value.cluster
-        assertNull(reading?.gear)
-        assertEquals(0, reading?.raw23)
-    }
 }

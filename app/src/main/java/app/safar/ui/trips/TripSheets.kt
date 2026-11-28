@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.safar.data.TRIP_NOTE_MAX
 import app.safar.ui.art.AtlasIcons
 import app.safar.ui.components.AtlasBottomSheet
 import app.safar.ui.components.AtlasTextField
@@ -21,7 +22,6 @@ import app.safar.ui.components.SecondaryButton
 import app.safar.ui.format.Formatters
 
 private const val TITLE_MAX = 40
-private const val NOTE_MAX = 400
 
 /** Rename sheet. The field locks while the phone moves (UX rule 3) and says why. */
 @Composable
@@ -57,7 +57,24 @@ internal fun DeleteSheet(visible: Boolean, trip: TripDetailUi, onDismiss: () -> 
 internal fun NoteSheet(visible: Boolean, note: String?, lockReason: String?, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var text by rememberSaveable(visible, note) { mutableStateOf(note.orEmpty()) }
     AtlasBottomSheet(visible, onDismiss, title = "Ride note") {
-        AtlasTextField(text, { text = it }, label = "Note", lockedReason = lockReason, maxLength = NOTE_MAX)
+        AtlasTextField(text, { text = it }, label = "Note", lockedReason = lockReason, maxLength = TRIP_NOTE_MAX)
+        Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SecondaryButton("Cancel", onDismiss, Modifier.weight(1f))
+            PrimaryButton("Save", { onSave(text) }, Modifier.weight(1f), icon = AtlasIcons.check, enabled = lockReason == null)
+        }
+    }
+}
+
+/** Name sheet for one stop. Empty clears the name; the field locks while the phone moves (UX rule 3). */
+@Composable
+internal fun StopSheet(visible: Boolean, stop: TripStopUi?, lockReason: String?, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by rememberSaveable(visible, stop?.id, stop?.label) { mutableStateOf(stop?.label.orEmpty()) }
+    AtlasBottomSheet(visible && stop != null, onDismiss, title = "Name this stop") {
+        if (stop != null) Kicker("Stop ${stop.number} · ${stop.time}")
+        AtlasTextField(
+            text, { text = it }, label = "Name", Modifier.padding(top = 8.dp),
+            lockedReason = lockReason, placeholder = stop?.let { "Stop ${it.number}" }, maxLength = STOP_LABEL_MAX,
+        )
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SecondaryButton("Cancel", onDismiss, Modifier.weight(1f))
             PrimaryButton("Save", { onSave(text) }, Modifier.weight(1f), icon = AtlasIcons.check, enabled = lockReason == null)

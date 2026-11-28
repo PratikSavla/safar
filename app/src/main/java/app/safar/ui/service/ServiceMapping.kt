@@ -4,10 +4,12 @@ import app.safar.core.BikeState
 import app.safar.core.LinkState
 import app.safar.core.RideState
 import app.safar.data.FuelUp
+import app.safar.data.OdometerOrigin
 import app.safar.data.ServiceItem
 import app.safar.data.ServiceLead
 import app.safar.data.ServiceState
 import app.safar.data.ServiceStatus
+import app.safar.data.newestOdometer
 import app.safar.data.serviceStatuses
 import app.safar.ui.format.Formatters
 import app.safar.ui.format.LockText
@@ -69,19 +71,19 @@ data class ServiceUiState(
 )
 
 /**
- * The one "odometer now" for Home and the logbook: the live reading, else the last one kept after a disconnect,
- * else the highest odometer the rider typed (at a fuel-up or a service).
+ * The one "odometer now" for Home and the logbook ([newestOdometer]): the live reading, else the newer of the last
+ * one kept after a disconnect and the last fuel-up, else the highest odometer typed at a service.
  */
 fun odoNow(bike: BikeState, items: List<ServiceItem>, fuelUps: List<FuelUp> = emptyList()): OdoNowUi {
     val live = bike.link == LinkState.Connected && bike.cluster != null
-    val reading = bike.cluster ?: bike.lastCluster
-    val fuel = fuelUps.maxByOrNull { it.odometerKm }
+    val newest = newestOdometer(bike.cluster ?: bike.lastCluster, live, fuelUps)
     // Items counted by time only may have been added before any odometer was known: theirs is not a reading.
     val service = items.filter { it.everyKm != null }.maxOfOrNull { it.lastDoneOdoKm }
     return when {
-        reading != null && live -> OdoNowUi(reading.odometerKm, reading.receivedAtMillis, true, OdoFrom.BIKE)
-        reading != null -> OdoNowUi(reading.odometerKm, reading.receivedAtMillis, false, OdoFrom.LAST_RIDE)
-        fuel != null && fuel.odometerKm >= (service ?: 0) -> OdoNowUi(fuel.odometerKm, fuel.atMillis, false, OdoFrom.FUEL_UP)
+        newest == null -> OdoNowUi(service, null, false, OdoFrom.SERVICE)
+        newest.origin == OdometerOrigin.BIKE -> OdoNowUi(newest.km, newest.atMillis, true, OdoFrom.BIKE)
+        newest.origin == OdometerOrigin.LAST_RIDE -> OdoNowUi(newest.km, newest.atMillis, false, OdoFrom.LAST_RIDE)
+        newest.km >= (service ?: 0) -> OdoNowUi(newest.km, newest.atMillis, false, OdoFrom.FUEL_UP)
         else -> OdoNowUi(service, null, false, OdoFrom.SERVICE)
     }
 }
@@ -154,7 +156,7 @@ fun stepInterval(everyKm: Int, direction: Int): Int {
     return max(step, everyKm + direction * step)
 }
 
-/** Odometer to log a service at: the current (or last known) reading, else the item's last service. */
+/** Odometer to log a service at: the newest known ([odoNow]: bike, last ride or a later fuel-up), else the item's last service. */
 fun markDoneOdo(odo: OdoNowUi, item: ServiceItem): Int = odo.km ?: item.lastDoneOdoKm
 
 /** A custom item's label: trimmed, at most 32 characters; null when blank. */

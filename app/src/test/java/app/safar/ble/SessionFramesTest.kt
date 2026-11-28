@@ -40,15 +40,13 @@ class SessionFramesTest {
     }
 
     @Test
-    fun decodesClusterFrameIntoReadingWithGear() {
+    fun decodesClusterFrameIntoReading() {
         val r = assertIs<RxResult.Reading>(decodeRx(clusterFrame(ChecksumMode.SUM), ChecksumMode.SUM, false, 42L)).reading
         assertEquals(0, r.speedKmh)
         assertEquals(462, r.odometerKm)
         assertEquals(236.2, r.tripAKm)
         assertEquals(462.3, r.tripBKm)
         assertEquals(3, r.fuelBars)
-        assertEquals('N', r.gear)
-        assertEquals('N'.code, r.raw23)
         assertEquals(0x1D, r.raw25)
         assertEquals(29, r.engineTempC)
         assertEquals(42L, r.receivedAtMillis)
@@ -59,21 +57,16 @@ class SessionFramesTest {
         val frame = fromHex("A5 37 30 30 30 30 30 30 34 36 32 30 30 32 33 36 32 30 30 34 36 32 33 4E 33 1D FF FF EB 7F")
         val r = assertIs<RxResult.Reading>(decodeRx(frame, ChecksumMode.SUM, false, 0L)).reading
         assertEquals(462, r.odometerKm)
-        assertEquals('N', r.gear)
+        assertEquals(3, r.fuelBars)
     }
 
     @Test
-    fun firstFrameHasNoFuelAndNonAlphanumericGearIsNull() {
+    fun firstFrameHasNoFuel() {
         val r = assertIs<RxResult.Reading>(
             decodeRx(clusterFrame(ChecksumMode.SUM, b23 = 0xFF), ChecksumMode.SUM, true, 0L),
         ).reading
         assertNull(r.fuelBars)
-        assertNull(r.gear)
-        assertEquals(0xFF, r.raw23)
-        val digit = assertIs<RxResult.Reading>(
-            decodeRx(clusterFrame(ChecksumMode.SUM, b23 = '4'.code), ChecksumMode.SUM, false, 0L),
-        ).reading
-        assertEquals('4', digit.gear)
+        assertEquals(462, r.odometerKm)
     }
 
     @Test

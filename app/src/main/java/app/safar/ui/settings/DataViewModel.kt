@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val TAG = "SafarDataVm"
+private const val BUSY = "Wait a moment. Safar is still working on your data."
 
 enum class DataWork { NONE, EXPORTING, READING, RESTORING, WIPING }
 
@@ -75,10 +76,16 @@ class DataViewModel(
         base.update { it.copy(offer = ImportOffer(s.data.counts(), s.manifest.exportedAtMillis, s.missingDocuments)) }
     }
 
+    /** Replaces everything with the staged file. If a ride started meanwhile, the offer stays and says why. */
     fun confirmImport() {
         val s = staged ?: return
-        base.update { it.copy(offer = null) }
+        val blocked = lockReason(ride.value) ?: BUSY.takeIf { base.value.work != DataWork.NONE }
+        if (blocked != null) {
+            notices.post(blocked)
+            return
+        }
         run(DataWork.RESTORING, "import", "Couldn’t import. Your data is as it was.") {
+            base.update { it.copy(offer = null) }
             userData.restore(s, today())
             staged = null
             notices.post("Imported ${exportSummary(s.data.counts())}")
@@ -101,8 +108,9 @@ class DataViewModel(
     }
 
     fun wipe() = run(DataWork.WIPING, "delete everything", "Couldn’t delete everything. Try again.") {
-        forgetBike()
+        // Forgotten only once the data is gone: a failed wipe leaves the bike paired along with the data.
         userData.wipe()
+        forgetBike()
         afterWipe()
         _wiped.value = true
     }

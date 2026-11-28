@@ -61,19 +61,34 @@ class DocumentFiles(val dir: File) {
     fun list(): List<File> = dir.listFiles()?.filter { it.isFile && isSafeName(it.name) }.orEmpty()
 
     /**
-     * Makes [staging] (a folder of papers read from an export) this store's folder. The old folder is moved
-     * aside first and deleted once the swap worked; on failure it is put back.
+     * Makes [staging] (a folder of papers read from an export) this store's folder, keeping the old folder aside
+     * until the caller decides: [PapersSwap.commit] deletes it, [PapersSwap.rollback] puts it back. When the move
+     * itself fails, the old folder is back in place before this throws.
      */
-    fun replaceWith(staging: File) {
+    fun swapIn(staging: File): PapersSwap {
         val old = File(dir.parentFile, "${dir.name}-old")
-        old.deleteRecursively()
+        if (old.exists() && !old.deleteRecursively()) throw IOException("Could not clear ${old.path}")
         val hadDir = dir.exists()
         if (hadDir && !dir.renameTo(old)) throw IOException("Could not move ${dir.path} aside")
         if (!staging.renameTo(dir)) {
-            if (hadDir) old.renameTo(dir)
+            if (hadDir && !old.renameTo(dir)) throw IOException("Could not move ${staging.path} in nor ${old.path} back")
             throw IOException("Could not move ${staging.path} into place")
         }
-        old.deleteRecursively()
+        return PapersSwap(dir, old, hadDir)
+    }
+
+    /** A swap from [swapIn] waiting to be kept or undone. Call one of the two, once. */
+    class PapersSwap internal constructor(private val dir: File, private val old: File, private val hadDir: Boolean) {
+        /** Keeps the new papers: deletes the old folder. */
+        fun commit() {
+            if (old.exists() && !old.deleteRecursively()) throw IOException("Could not delete ${old.path}")
+        }
+
+        /** Puts the old papers back: the swapped-in folder is deleted. */
+        fun rollback() {
+            if (dir.exists() && !dir.deleteRecursively()) throw IOException("Could not delete ${dir.path}")
+            if (hadDir && !old.renameTo(dir)) throw IOException("Could not move ${old.path} back")
+        }
     }
 
     private fun ensureDir() {

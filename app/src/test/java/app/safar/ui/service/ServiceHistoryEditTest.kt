@@ -62,4 +62,32 @@ class ServiceHistoryEditTest {
     fun `nothing changes for a note-only edit`() {
         assertTrue(itemsAfterEdit(items, records, last, last.copy(note = "Dealer")).isEmpty())
     }
+
+    @Test
+    fun `moving the service an item counts from to another item recounts both`() {
+        val toChain = last.copy(itemId = 2, label = "Chain clean & lube", icon = ServiceIcon.CHAIN, atMillis = at("2026-11-10T12:00:00Z"), odoKm = 11_900)
+        val moved = itemsAfterEdit(items, records, last, toChain)
+        assertEquals(
+            listOf(oil.copy(lastDoneMillis = older.atMillis, lastDoneOdoKm = 6_874), chainItem.copy(lastDoneMillis = toChain.atMillis, lastDoneOdoKm = 11_900)),
+            moved,
+        )
+    }
+
+    @Test
+    fun `moving an item's only service keeps the item's values`() {
+        val toChain = last.copy(itemId = 2, label = "Chain clean & lube", icon = ServiceIcon.CHAIN)
+        val moved = itemsAfterEdit(items, listOf(chain, last), last, toChain)
+        assertTrue(moved.none { it.id == 1L })
+    }
+
+    @Test
+    fun `a record whose item was removed stays editable under its own label`() {
+        val orphan = ServiceRecord(9, null, "Fork oil", ServiceIcon.GENERIC, at("2026-05-02T12:00:00Z"), 8_000, 2200.0)
+        val form = formForRecord(orphan, utc).copy(cost = "2400")
+        val edited = assertNotNull(editedRecord(form, items, today, utc, orphan))
+        assertEquals(orphan.copy(cost = 2400.0), edited)
+        val gone = orphan.copy(itemId = 7)
+        assertEquals(gone.copy(note = "Dealer"), editedRecord(formForRecord(gone, utc).copy(note = "Dealer"), items, today, utc, gone))
+        assertEquals("Choose what was done.", pastProblem(PastForm(day = form.day), items, today))
+    }
 }

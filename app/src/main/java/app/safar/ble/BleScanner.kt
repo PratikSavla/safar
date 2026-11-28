@@ -2,6 +2,7 @@ package app.safar.ble
 
 import android.annotation.SuppressLint
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
@@ -19,7 +20,8 @@ import kotlinx.coroutines.launch
 
 /**
  * BLE scan (docs 2.2 step 2): no filter, [ConnectTiming.SCAN_DURATION_MS], clusters only, one row per address
- * with live RSSI. Every Android call is guarded by a permission check and a SecurityException handler.
+ * with live RSSI. A scan for one bike by name ([BikeFinder]) filters on that name: Android pauses unfiltered
+ * scans while the screen is off, which is exactly when a reconnect search runs. Every Android call is guarded by a permission check and a SecurityException handler.
  */
 @SuppressLint("MissingPermission") // BlePermissions.canScan / canConnect is checked before each call.
 class BleScanner(
@@ -51,7 +53,7 @@ class BleScanner(
     override fun nameOf(address: String): String? = synchronized(lock) { list.nameOf(address) }
 
     /** Starts a new 10 s scan and clears the list. Returns false (and logs why) when it cannot scan. */
-    override fun start(): Boolean {
+    override fun start(name: String?): Boolean {
         if (!BlePermissions.canScan(context)) {
             log.event("Scan needs permission", mapOf("permission" to BlePermissions.scanPermissionName()), error = true)
             return false
@@ -64,16 +66,18 @@ class BleScanner(
         stop()
         synchronized(lock) { list.clear() }
         _results.value = emptyList()
-        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        val mode = if (name == null) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_BALANCED
+        val settings = ScanSettings.Builder().setScanMode(mode).build()
+        val filters = name?.let { listOf(ScanFilter.Builder().setDeviceName(it).build()) }
         try {
-            scanner.startScan(null, settings, callback)
+            scanner.startScan(filters, settings, callback)
         } catch (e: SecurityException) {
             Log.w(TAG, "startScan refused", e)
             log.event("Scan refused", mapOf("reason" to (e.message ?: "SecurityException")), error = true)
             return false
         }
         _scanning.value = true
-        log.event("Scan started", mapOf("durationMs" to ConnectTiming.SCAN_DURATION_MS.toString(), "filter" to "none"))
+        log.event("Scan started", mapOf("durationMs" to ConnectTiming.SCAN_DURATION_MS.toString(), "filter" to (name ?: "none")))
         stopJob = scope.launch {
             delay(ConnectTiming.SCAN_DURATION_MS)
             stop()

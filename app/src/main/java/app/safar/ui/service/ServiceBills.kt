@@ -99,7 +99,7 @@ internal fun RemoveRecordAction(onDelete: () -> Unit) {
         TextAction("Remove from history", { confirm = true }, Modifier.padding(top = 10.dp), icon = AtlasIcons.cross, color = Atlas.colors.rust)
         return
     }
-    Note("Only the history line goes. The reminder keeps counting from the last service, and its bills stay in Papers.", Modifier.padding(top = 14.dp))
+    Note("Only the history line goes. If the reminder counted from it, it counts from the service before. Its bills stay in Papers.", Modifier.padding(top = 14.dp))
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         SecondaryButton("Keep", { confirm = false }, Modifier.weight(1f))
         PrimaryButton("Remove", onDelete, Modifier.weight(1f), icon = AtlasIcons.cross)

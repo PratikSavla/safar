@@ -93,4 +93,22 @@ class DataStoreStoresTest {
         assertTrue(flags.isSet("once_test"))
         assertFalse(flags.isSet("once_other"))
     }
+
+    @Test
+    fun currentReadsTheFileEvenBeforeTheStateFlowHasLoaded() = runBlocking {
+        val data = store("settings")
+        DataStoreSettingsStore(data, scope).update { it.copy(riderName = "Rider") }
+        // A store whose stateIn never runs keeps defaults in [settings]; current() still reads the file.
+        val idle = DataStoreSettingsStore(data, CoroutineScope(SupervisorJob().apply { cancel() }))
+        assertEquals(Settings().riderName, idle.settings.value.riderName)
+        assertEquals("Rider", idle.current().riderName)
+    }
+
+    @Test
+    fun aClearedOneTimeFlagIsNoLongerSet() = runBlocking {
+        val flags = DataStoreOneTimeFlags(store("settings"))
+        flags.set("once_test")
+        flags.clear("once_test")
+        assertFalse(flags.isSet("once_test"))
+    }
 }

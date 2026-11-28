@@ -67,4 +67,21 @@ class DeveloperUnlockTest {
         assertTrue(store.settings.value.developerMode)
         assertEquals("Rider", store.settings.value.riderName)
     }
+
+    @Test
+    fun turningDeveloperModeOffStopsTheDebugLog() = runTest {
+        store.settings.value = store.settings.value.copy(developerMode = true, debugLog = true)
+        vm.setDeveloperMode(false)
+        advanceUntilIdle()
+        assertFalse(store.settings.value.developerMode)
+        assertFalse(store.settings.value.debugLog)
+    }
+
+    @Test
+    fun turningDeveloperModeOnLeavesTheDebugLogAlone() = runTest {
+        vm.setDeveloperMode(true)
+        advanceUntilIdle()
+        assertTrue(store.settings.value.developerMode)
+        assertFalse(store.settings.value.debugLog)
+    }
 }

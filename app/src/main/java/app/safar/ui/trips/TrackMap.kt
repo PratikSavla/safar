@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -24,8 +25,9 @@ import app.safar.ui.theme.Atlas
 import app.safar.ui.theme.AtlasColors
 
 /**
- * A GPS track drawn in ink on squared paper (art.js `trackSvg`), no map tiles. [big] adds START / END labels
- * and tick marks for the trip page. [trackPad] is the margin around the track ([projectTrack] `pad`).
+ * A GPS track drawn in ink on squared paper (art.js `trackSvg`), no map tiles. [big] adds START / END labels,
+ * tick marks and stop labels for the trip page. [stops] are drawn as rust dots. [trackPad] is the margin around
+ * the track ([projectTrack] `pad`).
  */
 @Composable
 fun TrackMap(
@@ -35,21 +37,27 @@ fun TrackMap(
     big: Boolean = false,
     gridStep: Dp = if (big) 30.dp else 16.dp,
     description: String = "Map of the route",
+    stops: List<TripStopUi> = emptyList(),
 ) {
     val c = Atlas.colors
     val measurer = rememberTextMeasurer()
     val labelStyle = Atlas.type.src.copy(color = c.ink3, fontSize = Atlas.type.src.fontSize * 0.82f)
     Canvas(modifier.semantics { contentDescription = description }) {
         drawGrid(c.rule, gridStep.toPx())
-        val track = projectTrack(lat, lng, size.width, size.height, trackPad(big).toPx())
-        if (track.points.isEmpty()) return@Canvas
-        val pts = track.points.map { Offset(it.x, it.y) }
+        val projection = trackProjection(lat, lng, size.width, size.height, trackPad(big).toPx()) ?: return@Canvas
+        val track = lat.indices.map { projection.at(lat[it], lng[it]) }
+        val pts = track.map { Offset(it.x, it.y) }
+        val stopPts = stops.map { projection.at(it.lat, it.lng) }
         drawInk(pts, c, big)
         if (big) {
             drawTicks(pts, c)
-            drawLabelledEnds(measurer, track.points, labelStyle, c)
+            val spec = endLabelSpec(measurer, labelStyle)
+            val ends = drawLabelledEnds(measurer, track, labelStyle, spec, c)
+            drawStops(stopPts, c, big = true)
+            drawStopLabels(measurer, stops, stopPts, track, labelStyle.copy(color = c.rust), spec, ends)
         } else {
             drawEnds(pts.first(), pts.last(), c, big = false)
+            drawStops(stopPts, c, big = false)
         }
     }
 }
@@ -99,26 +107,55 @@ private fun DrawScope.drawEnds(start: Offset, end: Offset, c: AtlasColors, big: 
     }
 }
 
+private fun TextLayoutResult.labelSize() = LabelSize(size.width.toFloat(), size.height.toFloat())
+
+private fun DrawScope.endLabelSpec(measurer: TextMeasurer, style: TextStyle) = EndLabelSpec(
+    start = measurer.measure("START", style).labelSize(),
+    end = measurer.measure("END", style).labelSize(),
+    merged = measurer.measure(START_AND_END, style).labelSize(),
+    gap = 10.dp.toPx(),
+    mergeWithin = 16.dp.toPx(),
+    markerHalf = 7.dp.toPx(),
+    routeClearance = 3.5.dp.toPx(),
+)
+
 /** Markers and START / END labels placed by [placeEndLabels], so the two labels never overlap. */
-private fun DrawScope.drawLabelledEnds(measurer: TextMeasurer, track: List<XY>, style: TextStyle, c: AtlasColors) {
-    val startText = measurer.measure("START", style)
-    val endText = measurer.measure("END", style)
-    val mergedText = measurer.measure(START_AND_END, style)
-    val spec = EndLabelSpec(
-        start = startText.size.let { LabelSize(it.width.toFloat(), it.height.toFloat()) },
-        end = endText.size.let { LabelSize(it.width.toFloat(), it.height.toFloat()) },
-        merged = mergedText.size.let { LabelSize(it.width.toFloat(), it.height.toFloat()) },
-        gap = 10.dp.toPx(),
-        mergeWithin = 16.dp.toPx(),
-        markerHalf = 7.dp.toPx(),
-        routeClearance = 3.5.dp.toPx(),
-    )
-    val ends = placeEndLabels(track, spec, size.width, size.height) ?: return
+private fun DrawScope.drawLabelledEnds(measurer: TextMeasurer, track: List<XY>, style: TextStyle, spec: EndLabelSpec, c: AtlasColors): EndLabels? {
+    val ends = placeEndLabels(track, spec, size.width, size.height) ?: return null
     drawEnds(Offset(ends.startMarker.x, ends.startMarker.y), Offset(ends.endMarker.x, ends.endMarker.y), c, big = true)
     if (ends.end == null) {
-        drawText(mergedText, topLeft = Offset(ends.start.x, ends.start.y))
+        drawText(measurer.measure(START_AND_END, style), topLeft = Offset(ends.start.x, ends.start.y))
     } else {
-        drawText(startText, topLeft = Offset(ends.start.x, ends.start.y))
-        drawText(endText, topLeft = Offset(ends.end.x, ends.end.y))
+        drawText(measurer.measure("START", style), topLeft = Offset(ends.start.x, ends.start.y))
+        drawText(measurer.measure("END", style), topLeft = Offset(ends.end.x, ends.end.y))
     }
+    return ends
+}
+
+private fun DrawScope.drawStops(pts: List<XY>, c: AtlasColors, big: Boolean) {
+    val r = (if (big) 4.dp else 2.5.dp).toPx()
+    for (p in pts) {
+        drawCircle(c.card, r + 1.dp.toPx(), Offset(p.x, p.y))
+        drawCircle(c.rust, r, Offset(p.x, p.y))
+    }
+}
+
+/** Each stop's name (or number) beside its dot, where [placeStopLabels] finds room clear of everything else. */
+private fun DrawScope.drawStopLabels(
+    measurer: TextMeasurer,
+    stops: List<TripStopUi>,
+    pts: List<XY>,
+    track: List<XY>,
+    style: TextStyle,
+    spec: EndLabelSpec,
+    ends: EndLabels?,
+) {
+    if (stops.isEmpty()) return
+    val texts = stops.map { measurer.measure(it.mapLabel, style, maxLines = 1) }
+    val avoid = ends?.let {
+        listOfNotNull(it.start, it.end, markerBox(it.startMarker, spec.markerHalf), markerBox(it.endMarker, spec.markerHalf))
+    }.orEmpty()
+    val stopSpec = spec.copy(markerHalf = 5.dp.toPx(), gap = 7.dp.toPx())
+    val boxes = placeStopLabels(pts, texts.map { it.labelSize() }, track, stopSpec, size.width, size.height, avoid)
+    boxes.forEachIndexed { i, box -> if (box != null) drawText(texts[i], topLeft = Offset(box.x, box.y)) }
 }

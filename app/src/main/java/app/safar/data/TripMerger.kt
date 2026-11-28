@@ -1,25 +1,32 @@
 package app.safar.data
 
+/** Longest trip note the rider can type, and the cap on a merged trip's joined notes. */
+const val TRIP_NOTE_MAX = 400
+
 /**
  * Result of merging two or more trips. [trip] holds the combined statistics; [track] is the
- * concatenated GPS points in time order; [stops] marks each join point between legs.
+ * concatenated GPS points in time order; [stops] holds the sources' own stops plus each join point.
  */
 data class MergeResult(val trip: Trip, val track: List<TrackPoint>, val stops: List<TripStop>)
 
 /**
- * Merges [trips] (must be ≥ 2, in ascending startMillis order) and their [tracks] into one entry.
+ * Merges [trips] (≥ 2, any order) with their [tracks] and existing [stops] into one entry.
  *
  * Rules:
- * - distanceKm = sum of all source distances
- * - topSpeedKmh = max of all source top speeds
- * - avgSpeedKmh = weighted average by duration; falls back to 0 when total duration is 0
- * - odoStartKm = first trip's odoStartKm; odoEndKm = last trip's odoEndKm
- * - fuelBarsStart = first trip's fuelBarsStart; fuelBarsEnd = last trip's fuelBarsEnd
- * - note = null (user sets it afterwards)
- * - Each join point (last GPS fix of trip N, for N = 0..size-2) becomes a TripStop with index N.
- *   TripStop.tripId is set to 0 — the caller must replace it with the merged trip's real id.
+ * - distanceKm = sum of all source distances; topSpeedKmh = max of all source top speeds
+ * - avgSpeedKmh = Σ distance / Σ moving time, a leg's moving time being distanceKm / avgSpeedKmh
+ *   (legs with no average are skipped); 0 when no leg has one
+ * - odoStartKm / fuelBarsStart = first known value in time order; odoEndKm / fuelBarsEnd = last known value
+ * - note = the sources' non-blank notes in time order, joined by a blank line, capped at [TRIP_NOTE_MAX]
+ * - stops = the sources' stops (labels kept) plus one per join point (last GPS fix of every leg but the last),
+ *   sorted by time and numbered from 0. TripStop.tripId is 0: the caller sets the merged trip's real id.
  */
-fun mergeTrips(trips: List<Trip>, tracks: Map<Long, List<TrackPoint>>, title: String): MergeResult {
+fun mergeTrips(
+    trips: List<Trip>,
+    tracks: Map<Long, List<TrackPoint>>,
+    title: String,
+    stops: Map<Long, List<TripStop>> = emptyMap(),
+): MergeResult {
     require(trips.size >= 2) { "Need at least 2 trips to merge" }
     val sorted = trips.sortedBy { it.startMillis }
     val merged = Trip(
@@ -29,27 +36,34 @@ fun mergeTrips(trips: List<Trip>, tracks: Map<Long, List<TrackPoint>>, title: St
         endMillis = sorted.last().endMillis,
         distanceKm = sorted.sumOf { it.distanceKm },
         topSpeedKmh = sorted.maxOf { it.topSpeedKmh },
-        avgSpeedKmh = weightedAvgSpeed(sorted),
-        odoStartKm = sorted.first().odoStartKm,
-        odoEndKm = sorted.last().odoEndKm,
-        fuelBarsStart = sorted.first().fuelBarsStart,
-        fuelBarsEnd = sorted.last().fuelBarsEnd,
-        note = null,
+        avgSpeedKmh = movingAvgSpeed(sorted),
+        odoStartKm = sorted.firstNotNullOfOrNull { it.odoStartKm },
+        odoEndKm = sorted.lastNotNullOfOrNull { it.odoEndKm },
+        fuelBarsStart = sorted.firstNotNullOfOrNull { it.fuelBarsStart },
+        fuelBarsEnd = sorted.lastNotNullOfOrNull { it.fuelBarsEnd },
+        note = joinedNotes(sorted),
     )
     val track = sorted.flatMap { t -> (tracks[t.id] ?: emptyList()).sortedBy { it.atMillis } }
-    val stops = sorted.dropLast(1).mapIndexedNotNull { i, t ->
-        val lastFix = (tracks[t.id] ?: emptyList()).maxByOrNull { it.atMillis } ?: return@mapIndexedNotNull null
-        TripStop(tripId = 0, index = i, lat = lastFix.lat, lng = lastFix.lng, atMillis = lastFix.atMillis)
-    }
-    return MergeResult(merged, track, stops)
+    return MergeResult(merged, track, mergedStops(sorted, tracks, stops))
 }
 
-private fun weightedAvgSpeed(trips: List<Trip>): Float {
-    val totalMs = trips.sumOf { (it.endMillis ?: it.startMillis) - it.startMillis }
-    if (totalMs == 0L) return 0f
-    val weighted = trips.sumOf { t ->
-        val ms = (t.endMillis ?: t.startMillis) - t.startMillis
-        t.avgSpeedKmh.toDouble() * ms
+private fun mergedStops(sorted: List<Trip>, tracks: Map<Long, List<TrackPoint>>, stops: Map<Long, List<TripStop>>): List<TripStop> {
+    val joins = sorted.dropLast(1).mapNotNull { t ->
+        val lastFix = (tracks[t.id] ?: emptyList()).maxByOrNull { it.atMillis } ?: return@mapNotNull null
+        TripStop(tripId = 0, index = 0, lat = lastFix.lat, lng = lastFix.lng, atMillis = lastFix.atMillis)
     }
-    return (weighted / totalMs).toFloat()
+    val existing = sorted.flatMap { t -> (stops[t.id] ?: emptyList()).sortedBy { it.index } }
+    return (existing + joins).sortedBy { it.atMillis }.mapIndexed { i, s -> s.copy(tripId = 0, index = i) }
+}
+
+private fun joinedNotes(sorted: List<Trip>): String? =
+    sorted.mapNotNull { it.note?.trim()?.ifEmpty { null } }.joinToString("\n\n").take(TRIP_NOTE_MAX).trim().ifEmpty { null }
+
+private fun <T, R : Any> List<T>.lastNotNullOfOrNull(transform: (T) -> R?): R? = asReversed().firstNotNullOfOrNull(transform)
+
+private fun movingAvgSpeed(trips: List<Trip>): Float {
+    val moving = trips.filter { it.avgSpeedKmh > 0f && it.distanceKm > 0.0 }
+    val hours = moving.sumOf { it.distanceKm / it.avgSpeedKmh }
+    if (hours <= 0.0) return 0f
+    return (moving.sumOf { it.distanceKm } / hours).toFloat()
 }

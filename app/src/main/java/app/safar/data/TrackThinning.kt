@@ -18,10 +18,11 @@ suspend fun TripRepository.thinTrack(tripId: Long): TrackThinning {
     return TrackThinning(points.size, thin.size)
 }
 
-/** One-time maintenance flags (a flag, once set, stays set). */
+/** One-time maintenance flags (a flag, once set, stays set until [clear] asks for the job to run again). */
 interface OneTimeFlags {
     suspend fun isSet(name: String): Boolean
     suspend fun set(name: String)
+    suspend fun clear(name: String)
 }
 
 /** Set once every trip saved before tracks were thinned at the end of a trip has been thinned. */
@@ -29,7 +30,7 @@ const val TRACK_THINNING_FLAG = "once_track_thinning_v1"
 
 /**
  * Thins the stored track of every finished trip, once: trips saved before thinning existed can hold a point a
- * second. The flag lives beside the data it describes, so a restored backup brings it along. Returns the points removed, or null when [flags] says it already ran. The flag is set
+ * second. Import and "Delete everything" clear the flag, so tracks brought in from a file are thinned too. Returns the points removed, or null when [flags] says it already ran. The flag is set
  * only after every trip is done, so a pass cut short runs again; that is safe because thinning is idempotent.
  */
 suspend fun thinFinishedTracks(trips: TripRepository, flags: OneTimeFlags): Int? {

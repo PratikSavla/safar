@@ -64,7 +64,6 @@ object Timing {
 
     /** Status frame '3': about every 1 s, one write. */
     const val STATUS_PERIOD_MS = 1000L
-    const val STATUS_REPEAT = 1
 
     /** Navigation frame '1': the capture shows about every 220 ms. */
     const val NAVIGATION_PERIOD_MS = 250L

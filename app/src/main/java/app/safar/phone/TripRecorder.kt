@@ -5,6 +5,7 @@ import app.safar.data.GpsFix
 import app.safar.data.TrackFilter
 import app.safar.data.TrackPoint
 import app.safar.data.Trip
+import app.safar.data.TripEnd
 import app.safar.data.TripRepository
 import app.safar.data.autoTripTitle
 import app.safar.data.avgMovingSpeedKmh
@@ -91,16 +92,18 @@ class TripRecorder(
         }
         flush()
         trip = null
-        val done = t.copy(
+        val end = TripEnd(
             endMillis = nowMillis,
             distanceKm = distance,
             topSpeedKmh = topSpeedKmh,
             avgSpeedKmh = avgMovingSpeedKmh(fixes).toFloat(),
+            odoStartKm = t.odoStartKm,
             odoEndKm = odoEnd,
+            fuelBarsStart = t.fuelBarsStart,
             fuelBarsEnd = reading?.fuelBars ?: t.fuelBarsEnd,
         )
-        trips().update(done)
-        return done
+        // The rider may have renamed the ride or added a note meanwhile: write only the measured fields.
+        return trips().finish(t.id, end)
     }
 
     /**
@@ -119,12 +122,15 @@ class TripRecorder(
                 repo.delete(t.id)
                 continue
             }
-            repo.update(counted.copy(endMillis = points.maxOfOrNull { it.atMillis } ?: t.startMillis))
+            repo.finish(t.id, counted.endOf(points.maxOfOrNull { it.atMillis } ?: t.startMillis))
             kept++
             onClosed(t.id)
         }
         return OpenTrips(kept, open.size - kept)
     }
+
+    private fun Trip.endOf(endMillis: Long) =
+        TripEnd(endMillis, distanceKm, topSpeedKmh, avgSpeedKmh, odoStartKm, odoEndKm, fuelBarsStart, fuelBarsEnd)
 
     private suspend fun flush() {
         if (pending.isEmpty()) return

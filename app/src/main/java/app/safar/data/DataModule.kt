@@ -14,6 +14,7 @@ import app.safar.data.db.RoomTripRepository
 import app.safar.data.db.SafarDatabase
 import app.safar.data.prefs.DataStoreOneTimeFlags
 import app.safar.data.prefs.DataStoreSavedBikeStore
+import app.safar.data.prefs.DataStoreServiceNotices
 import app.safar.data.prefs.DataStoreSettingsStore
 import app.safar.data.prefs.createPreferencesStore
 import java.io.File
@@ -59,6 +60,8 @@ object DataModule {
         AppContainer.documents = documents
         AppContainer.documentFiles = files
         val photos = BikePhotos(File(app.filesDir, BIKE_PHOTO_DIR))
+        val flags = DataStoreOneTimeFlags(settingsData)
+        AppContainer.serviceNotices = DataStoreServiceNotices(settingsData)
         AppContainer.bikePhotos = photos
         AppContainer.userData = UserDataManager(
             dao = db.backup(),
@@ -68,8 +71,10 @@ object DataModule {
             workDir = app.filesDir,
             io = Dispatchers.IO,
             photos = photos,
+            flags = flags,
         )
-        scope.launch { thinOldTracks(trips, DataStoreOneTimeFlags(settingsData)) }
+        scope.launch { thinOldTracks(trips, flags) }
+        scope.launch { seedServiceHistory(AppContainer.service, flags) }
         ioScope.launch { pruneOrphans(documents, files) }
     }
 
@@ -84,6 +89,18 @@ object DataModule {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Tidying the papers failed; it runs again on the next start", e)
+        }
+    }
+
+    /** Gives items done before the history existed (version 5) their last service as a history line. */
+    private suspend fun seedServiceHistory(service: ServiceRepository, flags: OneTimeFlags) {
+        try {
+            val added = service.seedHistoryOnce(flags) ?: return
+            Log.i(TAG, "Service history seeded: $added records")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Seeding the service history failed; it runs again on the next start", e)
         }
     }
 

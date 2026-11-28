@@ -2,8 +2,8 @@
 <!--
   Android 12+ (API 31+) backup. The rider turns it on or off in system Settings > Backup; Safar only opts in.
   Backed up: rides, fuel, service, places and the parked spot (Room safar.db with its journal files), settings
-  and the saved bike (DataStore), and the learned Google Maps icon table. Nothing else is: listing includes
-  leaves every other file out, so debug log sessions (filesDir/logs), exports (cacheDir, never backed up),
+  and the saved bike with its last reading (DataStore). Nothing else is: listing includes leaves every other
+  file out, so debug log sessions (filesDir/logs), exports (cacheDir, never backed up), the bike photo,
   widget state and shared preferences stay on the phone. Bike papers (files/documents) are left out on purpose:
   they stay on this phone, and Settings > Export everything keeps a copy. Keep this list in step with
   backup_rules.xml.

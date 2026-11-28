@@ -20,6 +20,7 @@ enum class NavStatus(val code: Char) {
     NORMAL('1'),
     /** Send for one tick when the route is recalculated. */
     REROUTING('2'),
+    /** Google Maps never reports a via point; kept for protocol completeness. */
     VIA_POINT_REACHED('3'),
     GPS_OFF('4'),
     DESTINATION_REACHED('5'),

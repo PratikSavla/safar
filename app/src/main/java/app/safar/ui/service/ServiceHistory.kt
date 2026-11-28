@@ -48,27 +48,35 @@ data class PastForm(
     val note: String = "",
 )
 
-/** Why the sheet cannot save yet, or null. Items counted by distance need the odometer of that service. */
-fun pastProblem(form: PastForm, items: List<ServiceItem>, today: LocalDate): String? {
-    val item = items.firstOrNull { it.id == form.itemId } ?: return "Choose what was done."
+/**
+ * Why the sheet cannot save yet, or null. Items counted by distance need the odometer of that service. An edited
+ * [original] whose item was removed (or never set) saves under its own label while no other item is chosen.
+ */
+fun pastProblem(form: PastForm, items: List<ServiceItem>, today: LocalDate, original: ServiceRecord? = null): String? {
+    val item = items.firstOrNull { it.id == form.itemId }
+    if (item == null && !keepsOwnLabel(form, items, original)) return "Choose what was done."
     if (form.day > today.toEpochDay()) return "Pick a day up to today."
     val odo = form.odo.trim()
     if (odo.isNotEmpty() && (odo.toIntOrNull() ?: 0) <= 0) return "The odometer is whole km, as on your bike."
-    if (odo.isEmpty() && item.everyKm != null) return "Enter the odometer at that service."
+    if (odo.isEmpty() && item?.everyKm != null) return "Enter the odometer at that service."
     val cost = form.cost.trim()
     if (cost.isNotEmpty() && (cost.replace(',', '.').toDoubleOrNull() ?: -1.0) < 0) return "The cost is a number, or leave it empty."
     return null
 }
 
+/** An orphan record (its item gone) being edited with no item chosen keeps its own label and icon. */
+private fun keepsOwnLabel(form: PastForm, items: List<ServiceItem>, original: ServiceRecord?): Boolean =
+    original != null && form.itemId == original.itemId && items.none { it.id == original.itemId }
+
 /** The record to save, or null while [pastProblem] has something to say. Saved at noon on the chosen day. */
-fun pastRecord(form: PastForm, items: List<ServiceItem>, today: LocalDate, zone: ZoneId): ServiceRecord? {
-    if (pastProblem(form, items, today) != null) return null
-    val item = items.first { it.id == form.itemId }
+fun pastRecord(form: PastForm, items: List<ServiceItem>, today: LocalDate, zone: ZoneId, original: ServiceRecord? = null): ServiceRecord? {
+    if (pastProblem(form, items, today, original) != null) return null
+    val item = items.firstOrNull { it.id == form.itemId }
     val at = LocalDate.ofEpochDay(form.day).atTime(LocalTime.NOON).atZone(zone).toInstant().toEpochMilli()
     return ServiceRecord(
-        itemId = item.id,
-        label = item.label,
-        icon = item.icon,
+        itemId = item?.id ?: original?.itemId,
+        label = item?.label ?: original?.label.orEmpty(),
+        icon = item?.icon ?: original?.icon ?: ServiceIcon.GENERIC,
         atMillis = at,
         odoKm = form.odo.trim().toIntOrNull(),
         cost = form.cost.trim().replace(',', '.').toDoubleOrNull(),

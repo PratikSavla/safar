@@ -1,0 +1,9 @@
+v1.1.1:
+• Start a ride by hand, and name a ride's stops
+• Notifications when a service is due
+• Merged rides keep their stops and notes, in exports too
+• Renames and notes made during a ride are kept
+• Bills keep their service when edited
+• Reconnecting stops after 10 tries and says so
+• More reliable navigation arrows
+• Notifications and the widget open the right screen

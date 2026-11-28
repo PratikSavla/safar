@@ -128,11 +128,14 @@ class TripsMappingTest {
         assertEquals(2, d.number)
         assertEquals("WED 21 OCT 6:00PM", d.day)
         assertEquals("WED 21 OCT 18:00", tripDetail(trips[2], trips, track, emptyList(), 6, null, now, zone, is24h = true).day)
-        assertEquals("bike odometer", d.distanceSource)
+        assertEquals("phone GPS", d.distanceSource, "GPS measured the ride even though both odometer readings exist")
         assertEquals(3, d.trackLat.size)
         assertEquals(4, d.fixes)
         val gpsOnly = tripDetail(trips[2].copy(odoEndKm = null), trips, emptyList(), emptyList(), 6, null, now, zone, is24h = false)
         assertEquals("phone GPS", gpsOnly.distanceSource)
+        val odoOnly = tripDetail(trips[2], trips, emptyList(), emptyList(), 6, null, now, zone, is24h = false)
+        assertEquals("bike odometer", odoOnly.distanceSource, "no GPS track: the odometer difference was used")
+        assertEquals("bike odometer", distanceSource(trips[2], track.take(1)))
     }
 
     @Test
@@ -181,6 +184,35 @@ class TripsMappingTest {
         val stop = TripStop(2, 0, 18.5010, 73.8000, 10_000, "Highway stop")
         val d = tripDetail(trips[2].copy(note = "Scenic route"), trips, emptyList(), listOf(stop), 6, null, now, zone, is24h = false)
         assertEquals("Scenic route", d.note)
-        assertEquals(listOf(TripStopUi(18.5010, 73.8000, "Highway stop")), d.stops)
+        // 10 s after the epoch is 05:30:10 at +05:30.
+        assertEquals(listOf(TripStopUi(18.5010, 73.8000, "Highway stop", id = 0, number = 1, time = "5:30 AM")), d.stops)
+    }
+
+    @Test
+    fun `stops are numbered in order and fall back to Stop N without a name`() {
+        val stops = listOf(
+            TripStop(2, 1, 18.52, 73.81, 7_200_000, label = null, id = 12),
+            TripStop(2, 0, 18.51, 73.80, 3_600_000, label = "Main Rd dhaba", id = 11),
+        )
+        val ui = stopsUi(stops, ZoneOffset.UTC, is24h = true)
+        assertEquals(listOf(11L, 12L), ui.map { it.id })
+        assertEquals(listOf("Main Rd dhaba", "Stop 2"), ui.map { it.name })
+        assertEquals(listOf("Main Rd dhaba", "2"), ui.map { it.mapLabel })
+        assertEquals(listOf("01:00", "02:00"), ui.map { it.time })
+    }
+
+    @Test
+    fun `a stop name is trimmed, capped at 40 characters, and blank clears it`() {
+        assertEquals("NH 48 tea stall", cleanStopLabel("  NH 48 tea stall  "))
+        assertEquals("a".repeat(STOP_LABEL_MAX), cleanStopLabel("a".repeat(55)))
+        assertNull(cleanStopLabel("   "))
+        assertNull(cleanStopLabel(""))
+    }
+
+    @Test
+    fun `a postcard thumbnail carries the trip's stops`() {
+        val track = List(3) { i -> TrackPoint(2, 1_000L * i, 18.5 + i * 0.0001, 73.8, 40f) }
+        val thumb = trackThumb(track, stops = listOf(TripStop(2, 0, 18.5001, 73.8, 1_000, "Main Rd", id = 5)))
+        assertEquals(listOf(TripStopUi(18.5001, 73.8, "Main Rd", id = 5)), thumb.stops)
     }
 }

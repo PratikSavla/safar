@@ -13,7 +13,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * The reconnect fallback scan ([ReconnectPolicy.Action.Find]): looks up to [ConnectTiming.FIND_SCAN_MS] for a
  * cluster advertising a given name, for a bike whose address changed (a rotating private address). It has
- * its own [BikeScanner], so the rider's scan on the Pair screen is never started, stopped or cleared by it.
+ * its own [BikeScanner], filtered by that name, so the rider's scan on the Pair screen is never started, stopped or cleared by it.
  * Runs on the caller's serial scope; [cancel] drops a running search without a result.
  */
 internal class BikeFinder(
@@ -32,7 +32,7 @@ internal class BikeFinder(
     fun find(name: String?, onDone: (String?) -> Unit) {
         cancel()
         if (name == null) log.event("Search by name skipped", mapOf("reason" to "bike name unknown"))
-        if (name == null || !scanAllowed() || !scanner.start()) {
+        if (name == null || !scanAllowed() || !scanner.start(name)) {
             job = scope.launch { onDone(null) }
             return
         }

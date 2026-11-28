@@ -23,27 +23,15 @@ internal class StartRoute(
     /** The shell operations this needs. */
     interface Nav {
         val stack: NavStack
-        fun go(route: Route)
         fun resetTo(route: Route)
     }
-
-    private var pending: Route? = null
-    private var decided = false
 
     fun decide() {
         scope.launch {
             val onboarded = withTimeoutOrNull(FIRST_READ_MS) { settings.settings.first { it.onboarded } } != null
             nav.resetTo(if (onboarded) Route.Home else Route.Onboarding)
-            decided = true
-            pending?.let(nav::go)
-            pending = null
             if (!onboarded) healLateRead()
         }
-    }
-
-    /** Opens [route] on top of the start page once it is known. */
-    fun then(route: Route) {
-        if (decided) nav.go(route) else pending = route
     }
 
     private suspend fun healLateRead() {

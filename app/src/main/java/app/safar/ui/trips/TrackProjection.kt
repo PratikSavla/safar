@@ -31,22 +31,37 @@ fun <T> thin(points: List<T>, max: Int): List<T> {
  * that never moved) lands in the centre.
  */
 fun projectTrack(lat: List<Double>, lng: List<Double>, width: Float, height: Float, pad: Float): ProjectedTrack {
-    if (lat.isEmpty() || lat.size != lng.size) return ProjectedTrack(emptyList(), 0.0)
+    val projection = trackProjection(lat, lng, width, height, pad) ?: return ProjectedTrack(emptyList(), 0.0)
+    return ProjectedTrack(lat.indices.map { projection.at(lat[it], lng[it]) }, projection.pxPerMetre)
+}
+
+/** The box projection [projectTrack] fits a track with; [at] places any other fix (a stop) on the same map. */
+class TrackProjection internal constructor(
+    private val minLat: Double,
+    private val maxLat: Double,
+    private val minLng: Double,
+    private val kx: Double,
+    private val ox: Double,
+    private val oy: Double,
+    val pxPerMetre: Double,
+) {
+    fun at(lat: Double, lng: Double): XY =
+        XY((ox + (lng - minLng) * kx * pxPerMetre).toFloat(), (oy + (maxLat - lat) * METRES_PER_DEGREE * pxPerMetre).toFloat())
+}
+
+/** The projection that fits ([lat], [lng]) into the box, or null for an empty track. */
+fun trackProjection(lat: List<Double>, lng: List<Double>, width: Float, height: Float, pad: Float): TrackProjection? {
+    if (lat.isEmpty() || lat.size != lng.size) return null
     val minLat = lat.min()
     val maxLat = lat.max()
     val minLng = lng.min()
     val kx = cos(Math.toRadians((minLat + maxLat) / 2)) * METRES_PER_DEGREE
-    val xs = lng.map { (it - minLng) * kx }
-    val ys = lat.map { (maxLat - it) * METRES_PER_DEGREE }
-    val spanX = xs.max()
-    val spanY = ys.max()
+    val spanX = (lng.max() - minLng) * kx
+    val spanY = (maxLat - minLat) * METRES_PER_DEGREE
     val fitX = if (spanX > 0) (width - 2 * pad) / spanX else Double.MAX_VALUE
     val fitY = if (spanY > 0) (height - 2 * pad) / spanY else Double.MAX_VALUE
     val scale = min(fitX, fitY).let { if (it == Double.MAX_VALUE) 0.0 else max(0.0, it) }
-    val ox = (width - spanX * scale) / 2
-    val oy = (height - spanY * scale) / 2
-    val pts = xs.indices.map { i -> XY((ox + xs[i] * scale).toFloat(), (oy + ys[i] * scale).toFloat()) }
-    return ProjectedTrack(pts, scale)
+    return TrackProjection(minLat, maxLat, minLng, kx, (width - spanX * scale) / 2, (height - spanY * scale) / 2, scale)
 }
 
 /** The longest round distance whose bar fits in [maxPx]; null when the scale is unknown or too small. */

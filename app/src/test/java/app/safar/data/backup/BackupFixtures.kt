@@ -10,6 +10,7 @@ import app.safar.data.db.ServiceItemEntity
 import app.safar.data.db.ServiceRecordEntity
 import app.safar.data.db.TrackPointEntity
 import app.safar.data.db.TripEntity
+import app.safar.data.db.TripStopEntity
 
 // Synthetic rows for the export / import tests. No real people, places or plates.
 
@@ -41,6 +42,10 @@ internal fun sampleRows(): DatabaseRows = DatabaseRows(
         ServiceRecordEntity(2, 5, "Engine oil", "OIL", 900, 9_800, 450.0, "Main Rd garage"),
         ServiceRecordEntity(3, null, "Coolant", "COOLANT", 400, null, null, null),
     ),
+    stops = listOf(
+        TripStopEntity(11, 4, 0, 10.505, 70.255, 1_150, "Main Rd"),
+        TripStopEntity(12, 4, 1, 10.507, 70.258, 1_180, null),
+    ),
 )
 
 /** In-memory [BackupDao]: the transaction methods come from the interface and run on these lists. */
@@ -53,6 +58,7 @@ internal class FakeBackupDao(rows: DatabaseRows = DatabaseRows(emptyList(), empt
     var parked: ParkedSpotEntity? = rows.parkedSpot
     var docs = rows.documents.toMutableList()
     var records = rows.serviceRecords.toMutableList()
+    var stops = rows.stops.toMutableList()
 
     override suspend fun trips() = trips.toList()
     override suspend fun trackPoints() = points.toList()
@@ -64,6 +70,12 @@ internal class FakeBackupDao(rows: DatabaseRows = DatabaseRows(emptyList(), empt
     override suspend fun serviceRecords() = records.toList()
     override suspend fun clearServiceRecords() = records.clear()
     override suspend fun insertServiceRecords(rows: List<ServiceRecordEntity>) { records += rows }
+    override suspend fun tripStops() = stops.toList()
+    override suspend fun clearTripStops() = stops.clear()
+    override suspend fun insertTripStops(rows: List<TripStopEntity>) {
+        var next = (stops.maxOfOrNull { it.id } ?: 0) + 1
+        stops += rows.map { it.copy(id = next++) }
+    }
     override suspend fun clearTrackPoints() = points.clear()
     override suspend fun clearTrips() = trips.clear()
     override suspend fun clearFuelUps() = fuel.clear()

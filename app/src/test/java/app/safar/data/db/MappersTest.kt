@@ -72,6 +72,15 @@ class MappersTest {
     }
 
     @Test
+    fun placesStoredAsParkedOrTripStillLoadAsTyped() {
+        listOf("PARKED", "TRIP").forEach { old ->
+            val place = PlaceEntity(7, "Main Rd", "", "Main Rd", kind = "STAR", source = old, sortOrder = 0, lat = null, lng = null).toModel()
+            assertEquals(PlaceSource.TYPED, place.source, old)
+            assertEquals("Main Rd", place.label)
+        }
+    }
+
+    @Test
     fun unknownEnumNamesFallBack() {
         val row = PlaceEntity(1, "X", "", "X", kind = "GARAGE", source = "NFC", sortOrder = 0, lat = null, lng = null)
         assertEquals(PlaceKind.STAR, row.toModel().kind)

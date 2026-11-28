@@ -69,7 +69,16 @@ data class Trip(
 )
 
 /** A labelled waypoint inside a merged trip, shown as a stop marker on the map. */
-data class TripStop(val tripId: Long, val index: Int, val lat: Double, val lng: Double, val atMillis: Long, val label: String? = null)
+/** A stop on a merged ride. [id] is the stored row (0 before it is saved); [label] is the rider's name for it. */
+data class TripStop(
+    val tripId: Long,
+    val index: Int,
+    val lat: Double,
+    val lng: Double,
+    val atMillis: Long,
+    val label: String? = null,
+    val id: Long = 0,
+)
 
 data class TrackPoint(
     val tripId: Long,
@@ -132,8 +141,11 @@ data class ServiceRecord(
 
 enum class PlaceKind { HOME, WORK, FUEL, STAR }
 
-/** How a place was saved: shared from Google Maps, phone GPS, typed, parked spot, or end of a trip. */
-enum class PlaceSource { MAPS, HERE, TYPED, PARKED, TRIP }
+/**
+ * How a place was saved: shared from Google Maps, phone GPS or typed. Rows stored with a source this
+ * version does not know (1.1.0 and earlier had PARKED and TRIP, never written) load as TYPED.
+ */
+enum class PlaceSource { MAPS, HERE, TYPED }
 
 /** A saved destination. [query] is what Safar hands to Google Maps: address text or "lat,lng". */
 data class Place(

@@ -44,12 +44,16 @@ class FakeScanner(private val bikes: () -> List<FakeBikePeripheral>) : BikeScann
     var starts = 0
         private set
 
+    /** Name filter of each scan, in order (null: the rider's open scan). */
+    val filters = mutableListOf<String?>()
+
     override fun nameOf(address: String): String? = found.value.firstOrNull { it.address == address }?.name
 
-    override fun start(): Boolean {
+    override fun start(name: String?): Boolean {
         starts++
+        filters += name
         active.value = true
-        found.value = bikes().filter { it.poweredOn }.map {
+        found.value = bikes().filter { it.poweredOn && (name == null || it.name == name) }.map {
             ScannedBike(it.name, it.address, rssi = SCAN_RSSI, model = BikeCatalog.forBleName(it.name))
         }
         return true
@@ -88,7 +92,10 @@ class SimRadio(private val bikes: List<FakeBikePeripheral>, private val log: Deb
     /** Set to a permission name to deny scanning, as a phone without BLUETOOTH_SCAN does. */
     var deniedScanPermission: String? = null
 
-    override fun canConnect(): Boolean = true
+    /** False: BLUETOOTH_CONNECT is not granted. */
+    var connectAllowed = true
+
+    override fun canConnect(): Boolean = connectAllowed
 
     override fun missingScanPermission(): String? = deniedScanPermission
 

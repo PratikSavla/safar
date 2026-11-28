@@ -114,4 +114,18 @@ class DocumentViewModelTest {
         assertTrue(repo.documents.value.isEmpty())
         assertFalse(files.exists(stored.fileName))
     }
+
+    @Test
+    fun editingABillKeepsItsServiceLink() = runTest {
+        val stored = files.save(ByteArrayInputStream(byteArrayOf(1)), "image/png")
+        repo.add(BikeDocument(0, "Bill", DocKind.SERVICE_BILL, stored.fileName, "image/png", 1, 5, serviceRecordId = 42))
+        val vm = vm(1)
+        vm.state.launchIn(backgroundScope + UnconfinedTestDispatcher(testScheduler))
+        vm.setTitle("Oil bill")
+        vm.save()
+        val saved = repo.documents.value.single()
+        assertEquals("Oil bill", saved.title)
+        assertEquals(42L, saved.serviceRecordId)
+        assertEquals(5L, saved.addedMillis)
+    }
 }

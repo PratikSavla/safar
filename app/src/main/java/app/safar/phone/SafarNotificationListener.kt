@@ -1,16 +1,19 @@
 package app.safar.phone
 
+import android.content.ComponentName
+import android.content.Context
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 
 /**
  * Reads Google Maps navigation and WhatsApp notifications (docs 11.3, 5.7). The rider grants access in
- * system settings ([PhoneAccess.notificationAccessIntent]). Work is routed to [PhoneModule]'s handlers; a
+ * system settings (`ui.settings.SystemAccess.openNotificationAccess`). Work is routed to [PhoneModule]'s handlers; a
  * failure in one notification is logged and never takes the listener down.
  */
 class SafarNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
+        connected = true
         ContainerLog.info("notifications.connected")
         val router = PhoneModule.router ?: return warnNotInstalled()
         val active = try {
@@ -23,7 +26,9 @@ class SafarNotificationListener : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        connected = false
         ContainerLog.info("notifications.disconnected")
+        rebind(this)
         val router = PhoneModule.router ?: return warnNotInstalled()
         guarded("disconnect") { router.disconnected() }
     }
@@ -38,6 +43,25 @@ class SafarNotificationListener : NotificationListenerService() {
         val n = sbn ?: return
         val router = PhoneModule.router ?: return warnNotInstalled()
         guarded("removed ${n.packageName}") { router.removed(n) }
+    }
+
+    companion object {
+        /** True while the system has this listener bound. */
+        @Volatile
+        var connected = false
+            private set
+
+        /** Asks the system to bind the listener again (it may unbind it, e.g. after an app update or low memory). */
+        fun rebind(context: Context) {
+            try {
+                requestRebind(ComponentName(context, SafarNotificationListener::class.java))
+                ContainerLog.info("notifications.rebind")
+            } catch (e: RuntimeException) {
+                // SecurityException when access was revoked meanwhile.
+                Log.w(TAG, "Notification listener rebind refused", e)
+                ContainerLog.error("notifications.rebind_failed", mapOf("error" to e.javaClass.simpleName))
+            }
+        }
     }
 
     private fun warnNotInstalled() {
@@ -70,8 +94,12 @@ internal class NotificationRouter(
     /** Attach to a Maps route already running, and record the WhatsApp notifications already posted. */
     fun connected(active: Array<out StatusBarNotification>) {
         val phone = dialer()
+        val hadMissed = phoneMissedKeys.isNotEmpty()
         phoneMissedKeys.clear()
         active.filter { isPhoneMissedCall(it, phone) }.mapTo(phoneMissedKeys) { it.key }
+        // Dismissed while we were unbound: no removal callback came, so the count is read now.
+        if (hadMissed && phoneMissedKeys.isEmpty()) phoneMissedRead()
+        maps.prewarmIcons()
         val route = active.filter(::isMapsNavigation).maxByOrNull { it.postTime }
         // No Maps route now: one that ended while we were unbound must not stay active.
         if (route != null) maps.onPosted(route.notification) else maps.onLost()

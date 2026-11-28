@@ -15,6 +15,7 @@ import app.safar.ui.format.ValueSource
 import app.safar.ui.home.DEFAULT_TURN_CODE
 import app.safar.ui.home.engineTempText
 import app.safar.ui.home.navStatusWord
+import app.safar.ui.settings.alertRangeOf
 import app.safar.ui.shell.callForwarded
 import kotlin.math.roundToInt
 
@@ -62,7 +63,8 @@ internal fun rideUi(bike: BikeState, ride: RideState, nav: NavState, alerts: Ale
     val speed = ride.speedKmh?.roundToInt()
     return RideUi(
         speedKmh = speed,
-        overLimit = settings.speedAlertOn && speed != null && speed > settings.speedAlertKmh,
+        // The limit the cluster gets: the setting clamped to the model's range (speedAlertFor).
+        overLimit = settings.speedAlertOn && speed != null && speed > settings.speedAlertKmh.coerceIn(alertRangeOf(bike.saved?.model)),
         engineTemp = engineTempText(reading),
         fuelBars = reading?.fuelBars,
         fuelMax = bike.saved?.model?.fuelBars ?: DEFAULT_FUEL_BARS,

@@ -119,8 +119,8 @@ class ReconnectWindowTest {
     }
 
     @Test
-    fun withoutAWindowReconnectsNeverGiveUpLikeTheOriginalApp() {
-        val p = ReconnectPolicy(clock = { t }, findAfter = Int.MAX_VALUE)
+    fun withoutAWindowOrALimitReconnectsNeverGiveUpLikeTheOriginalApp() {
+        val p = ReconnectPolicy(clock = { t }, findAfter = Int.MAX_VALUE, maxAttempts = null)
         p.connect(mac)
         p.onLinkReady()
         p.onLinkLost()

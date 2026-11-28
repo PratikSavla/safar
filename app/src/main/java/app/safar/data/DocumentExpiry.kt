@@ -71,16 +71,3 @@ fun DocKind.label(): String = when (this) {
 
 /** Kinds that usually carry an expiry date: the form suggests one. */
 fun DocKind.usuallyExpires(): Boolean = this == DocKind.INSURANCE || this == DocKind.PUC || this == DocKind.LICENCE
-
-/** "expires today", "expires in 6 days", "expired 3 days ago". Null without an expiry date. */
-fun expiryPhrase(todayEpochDay: Long, expiryEpochDay: Long?): String? {
-    if (expiryEpochDay == null) return null
-    val left = daysLeft(todayEpochDay, expiryEpochDay)
-    return when {
-        left == 0L -> "expires today"
-        left == 1L -> "expires tomorrow"
-        left > 1 -> "expires in $left days"
-        left == -1L -> "expired yesterday"
-        else -> "expired ${-left} days ago"
-    }
-}

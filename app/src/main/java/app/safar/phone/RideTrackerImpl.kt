@@ -60,6 +60,7 @@ class RideTrackerImpl(context: Context, private val scope: CoroutineScope, priva
     private val motion = MotionDetector()
     private val rules = TripRules()
     private val recorder = TripRecorder({ AppContainer.trips })
+    private val park = ParkWatch()
 
     private var link = BikeLink.OFF
     private var reading: ClusterReading? = null
@@ -168,16 +169,18 @@ class RideTrackerImpl(context: Context, private val scope: CoroutineScope, priva
         val previous = link
         link = next
         if (next == BikeLink.CONNECTED) reading = null // a frame from an earlier connection is stale
-        if (previous == BikeLink.CONNECTED && next != BikeLink.CONNECTED) saveParked()
+        val now = System.currentTimeMillis()
+        park.onLink(previous, next, now, parkFix(now))?.let { saveParked(it) }
         evaluate()
     }
 
     private suspend fun evaluate() {
         val now = System.currentTimeMillis()
         motion.evaluate(now)
+        park.onTick(now)?.let { saveParked(it) }
         if (location.hasPermission || rules.recording) {
             when (val decision = rules.evaluate(now, link, motion.speedAt(now))) {
-                is TripDecision.Start -> startTrip(now, decision.viaBike)
+                is TripDecision.Start -> startTrip(now, if (decision.viaBike) "bike" else "movement")
                 TripDecision.End -> endTrip(now)
                 TripDecision.None -> Unit
             }
@@ -186,10 +189,10 @@ class RideTrackerImpl(context: Context, private val scope: CoroutineScope, priva
         publish(now)
     }
 
-    private suspend fun startTrip(now: Long, viaBike: Boolean) {
+    private suspend fun startTrip(now: Long, via: String) {
         topSpeed = 0f
         val id = recorder.start(now, reading)
-        log.info("trip.started", mapOf("id" to id.toString(), "via" to if (viaBike) "bike" else "movement"))
+        log.info("trip.started", mapOf("id" to id.toString(), "via" to via))
     }
 
     private suspend fun endTrip(now: Long) {
@@ -206,20 +209,24 @@ class RideTrackerImpl(context: Context, private val scope: CoroutineScope, priva
         if (rules.recording) {
             val now = System.currentTimeMillis()
             endTrip(now)
-            rules.stop()
+            rules.stop(now)
             location.set(wantedMode())
             publish(now)
         }
     }
 
+    /** The rider started a ride by hand. Without location there is no track to record, so nothing starts. */
     private suspend fun handleStartTrip() {
-        if (!rules.recording) {
-            val now = System.currentTimeMillis()
-            val decision = rules.forceStart(link == BikeLink.CONNECTED)
-            startTrip(now, decision.viaBike)
-            location.set(wantedMode())
-            publish(now)
+        if (rules.recording) return
+        if (!location.hasPermission) {
+            log.info("trip.start_refused", mapOf("reason" to "no location permission"))
+            return
         }
+        val now = System.currentTimeMillis()
+        val decision = rules.forceStart(link == BikeLink.CONNECTED, now)
+        startTrip(now, if (decision.viaBike) "hand, bike" else "hand")
+        location.set(wantedMode())
+        publish(now)
     }
 
     /** Simplifies a finished trip's stored track (keeps backups small). A failure keeps the full track. */
@@ -235,15 +242,20 @@ class RideTrackerImpl(context: Context, private val scope: CoroutineScope, priva
         }
     }
 
-    private suspend fun saveParked() {
-        val now = System.currentTimeMillis()
+    /** The best recent fix for the parked spot at [now], or null. */
+    private fun parkFix(now: Long): GpsFix? {
         val fresh = parkCandidate?.takeIf { now - parkCandidateAt <= PARK_MAX_AGE_MS }
-        val fix = fresh ?: location.lastKnownGps()?.fix?.takeIf { now - it.atMillis <= PARK_MAX_AGE_MS }
+        return fresh ?: location.lastKnownGps()?.fix?.takeIf { now - it.atMillis <= PARK_MAX_AGE_MS }
+    }
+
+    /** Saves the spot where the link was lost ([ParkWatch] decides when). */
+    private suspend fun saveParked(save: ParkSave) {
+        val fix = save.fix ?: parkFix(save.atMillis)
         if (fix == null) {
             log.info("parked.no_fix")
             return
         }
-        AppContainer.parked.save(ParkedSpot(fix.lat, fix.lng, fix.accuracyM ?: 0f, now))
+        AppContainer.parked.save(ParkedSpot(fix.lat, fix.lng, fix.accuracyM ?: 0f, save.atMillis))
         log.info("parked.saved", mapOf("accuracyM" to (fix.accuracyM?.toString() ?: "unknown")))
     }
 

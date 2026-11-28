@@ -106,7 +106,7 @@ private fun monthName(date: LocalDate): String =
 
 @Composable
 private fun PastActions(spec: PastSheetSpec, form: PastForm, onDismiss: () -> Unit, onSave: (PastForm) -> Unit) {
-    val problem = pastProblem(form, spec.items, spec.today)
+    val problem = pastProblem(form, spec.items, spec.today, spec.editing)
     // "Choose what was done" is plain from the chips; say the rest once the rider has picked an item.
     if (problem != null && form.itemId != null) Note(problem, Modifier.padding(top = 12.dp), color = Atlas.colors.rust)
     Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

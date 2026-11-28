@@ -28,13 +28,14 @@ The screenshots and the film come from the app on an Android emulator, connected
 - **Alerts**: phone calls, missed calls, WhatsApp calls and messages, each with its own switch. The bike only gets the
   caller's name and a count, never the message text.
 - **Ride mode**: a large, glanceable screen that opens by itself when you start moving.
-- **Trips**: every ride with its day and start time, distance, speeds and a map of the route.
+- **Trips**: every ride with its day and start time, distance, speeds and a map of the route. Rides start by
+  themselves, or by hand with **Start a ride**. Name a ride's stops, add notes, and merge rides that belong together.
 - **Fuel**: log fill-ups by litres or by price per litre, dated the day you filled (even if you log it later), see
   your mileage and an estimated range, and get a low-fuel reminder.
 - **Service**: reminders for oil, chain, air filter, brakes and tyres, due every so many kilometres, days, weeks or
   months, or both, whichever comes first. A first service can have its own odometer reading or date. A service
   history keeps every service you mark done, and you can add the ones done before you started using Safar, with the
-  odometer, cost and a note.
+  odometer, cost and a note. Safar sends a notification when a service is due.
 - **Your bike**: a drawing of your model (scooter, maxi-scooter, sport scooter, street, sport or adventure bike), or
   your own photo of it.
 - **Parked**: the place your phone was when the bike switched off.
@@ -43,7 +44,7 @@ The screenshots and the film come from the app on an Android emulator, connected
 - **Widget**: the connection, odometer, Trip A, range and the next turn on your home screen.
 - **Backup**: rides, fuel log, places and settings are saved with Android's own backup and device transfer. You turn
   it on or off in your phone's settings, under Backup. Papers and your bike photo stay on the phone and are not part of that backup.
-- **Your data**: in Settings, export everything (rides with their routes, fuel, service, places, papers and settings)
+- **Your data**: in Settings, export everything (rides with their routes, stops and notes, fuel, service, places, papers and settings)
   to one `.zip` file, import such a file to replace what's on the phone, or delete everything and start fresh.
 
 ## Bikes
@@ -74,8 +75,8 @@ settings, and the papers' files in the app's own storage. Safar has no account a
 An export is a `.zip` file you can open on any computer:
 
 - `manifest.json`: the format (`safar-backup`), its version, the app version, when it was made and what it holds.
-- `data.json`: trips with their GPS tracks, fuel-ups, service items, places, the parked spot, papers, settings and
-  the paired bike, as plain JSON.
+- `data.json`: trips with their GPS tracks and stops, fuel-ups, service items and history, places, the parked spot,
+  papers, settings and the paired bike's name (not its Bluetooth address), as plain JSON. Your bike photo is not in it.
 - `documents/`: each paper's file, unchanged.
 
 Import reads and checks the whole file before it changes anything, and leaves the phone's paired bike as it is.

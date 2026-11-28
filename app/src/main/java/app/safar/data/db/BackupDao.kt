@@ -17,6 +17,9 @@ interface BackupDao {
     @Query("SELECT * FROM track_point ORDER BY tripId, atMillis, id")
     suspend fun trackPoints(): List<TrackPointEntity>
 
+    @Query("SELECT * FROM trip_stop ORDER BY tripId, `index`, id")
+    suspend fun tripStops(): List<TripStopEntity>
+
     @Query("SELECT * FROM fuel_up ORDER BY id")
     suspend fun fuelUps(): List<FuelUpEntity>
 
@@ -37,6 +40,9 @@ interface BackupDao {
 
     @Query("DELETE FROM track_point")
     suspend fun clearTrackPoints()
+
+    @Query("DELETE FROM trip_stop")
+    suspend fun clearTripStops()
 
     @Query("DELETE FROM trip")
     suspend fun clearTrips()
@@ -66,6 +72,9 @@ interface BackupDao {
     suspend fun insertTrackPoints(rows: List<TrackPointEntity>)
 
     @Insert
+    suspend fun insertTripStops(rows: List<TripStopEntity>)
+
+    @Insert
     suspend fun insertFuelUps(rows: List<FuelUpEntity>)
 
     @Insert
@@ -88,6 +97,7 @@ interface BackupDao {
     suspend fun snapshot(): DatabaseRows = DatabaseRows(
         trips = trips(),
         trackPoints = trackPoints(),
+        stops = tripStops(),
         fuelUps = fuelUps(),
         serviceItems = serviceItems(),
         places = places(),
@@ -96,10 +106,11 @@ interface BackupDao {
         documents = documents(),
     )
 
-    /** Empties every table. Track points first, though the trip foreign key would cascade anyway. */
+    /** Empties every table. Track points and stops first, though the trip foreign key would cascade anyway. */
     @Transaction
     suspend fun clearAll() {
         clearTrackPoints()
+        clearTripStops()
         clearTrips()
         clearFuelUps()
         clearServiceItems()
@@ -109,12 +120,13 @@ interface BackupDao {
         clearDocuments()
     }
 
-    /** Replaces everything with [rows], keeping their ids so track points stay with their trips. */
+    /** Replaces everything with [rows], keeping their ids so track points and stops stay with their trips. */
     @Transaction
     suspend fun replaceAll(rows: DatabaseRows) {
         clearAll()
         insertTrips(rows.trips)
         insertTrackPoints(rows.trackPoints)
+        insertTripStops(rows.stops)
         insertFuelUps(rows.fuelUps)
         insertServiceItems(rows.serviceItems)
         insertServiceRecords(rows.serviceRecords)
@@ -134,4 +146,5 @@ data class DatabaseRows(
     val parkedSpot: ParkedSpotEntity?,
     val documents: List<DocumentEntity>,
     val serviceRecords: List<ServiceRecordEntity> = emptyList(),
+    val stops: List<TripStopEntity> = emptyList(),
 )

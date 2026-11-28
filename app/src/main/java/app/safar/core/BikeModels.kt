@@ -52,8 +52,8 @@ sealed interface LinkState {
 
 /**
  * One decoded cluster frame '7' (docs 3.1). [fuelBars] is null for the first frame after a connection,
- * which the app discards (docs 3.3). [gear] is byte 23 as a char ('N' in neutral); probable, not confirmed,
- * and not shown. [raw25] is the engine temperature, see [engineTempC].
+ * which the app discards (docs 3.3). [raw25] is the engine temperature, see [engineTempC]. Byte 23 (probably
+ * the gear) is not kept; the developer log decodes it from the frame.
  */
 data class ClusterReading(
     val speedKmh: Int,
@@ -61,8 +61,6 @@ data class ClusterReading(
     val tripAKm: Double,
     val tripBKm: Double,
     val fuelBars: Int?,
-    val gear: Char?,
-    val raw23: Int,
     val raw25: Int,
     val receivedAtMillis: Long,
 ) {
@@ -93,4 +91,9 @@ data class BikeState(
     val deviceInfo: DeviceInfo? = null,
     /** Count of frames received since the connection. Shown in the home card. */
     val framesReceived: Int = 0,
+    /**
+     * True while [link] is Idle because reconnects to the saved bike stopped after too many failed tries
+     * (not because the rider disconnected). Cleared by the next connect, Bluetooth change or forget.
+     */
+    val reconnectGaveUp: Boolean = false,
 )

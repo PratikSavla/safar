@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,7 +40,7 @@ import app.safar.ui.trips.preview.TripsPreviewData
 import app.safar.ui.vm.NoticeToasts
 
 /** Which sheet is open over the trip page. */
-enum class TripSheet { NONE, RENAME, DELETE, NOTE }
+enum class TripSheet { NONE, RENAME, DELETE, NOTE, STOP }
 
 /** One journal entry: ink track, distance, time, speeds, odometer run and fuel bars used (trips.js `trip`). */
 @Composable
@@ -66,6 +67,7 @@ fun TripScreen(navigator: Navigator, tripId: Long) {
         onDelete = vm::delete,
         onSaveNote = vm::saveNote,
         onEndTrip = vm::endTrip,
+        onRenameStop = vm::renameStop,
     )
 }
 
@@ -80,8 +82,10 @@ fun TripContent(
     onDelete: () -> Unit,
     onSaveNote: (String) -> Unit = {},
     onEndTrip: () -> Unit = {},
+    onRenameStop: (Long, String) -> Unit = { _, _ -> },
 ) {
     var sheet by rememberSaveable { mutableStateOf(TripSheet.NONE) }
+    var stopId by rememberSaveable { mutableLongStateOf(0L) }
     val trip = (state as? TripDetailState.Ready)?.trip
     AtlasPage(
         topo = TopoTransform.Journal,
@@ -90,6 +94,11 @@ fun TripContent(
                 RenameSheet(sheet == TripSheet.RENAME, trip.title, lockReason, { sheet = TripSheet.NONE }) { onRename(it); sheet = TripSheet.NONE }
                 DeleteSheet(sheet == TripSheet.DELETE && !trip.recording, trip, { sheet = TripSheet.NONE }) { onDelete(); sheet = TripSheet.NONE }
                 NoteSheet(sheet == TripSheet.NOTE, trip.note, lockReason, { sheet = TripSheet.NONE }) { onSaveNote(it); sheet = TripSheet.NONE }
+                val stop = trip.stops.firstOrNull { it.id == stopId }
+                StopSheet(sheet == TripSheet.STOP, stop, lockReason, { sheet = TripSheet.NONE }) { text ->
+                    if (stop != null) onRenameStop(stop.id, text)
+                    sheet = TripSheet.NONE
+                }
             }
             AtlasToastHost(toast, bottomPadding = 40.dp)
         },
@@ -100,16 +109,20 @@ fun TripContent(
                 BackTopBar("Trips", "Not found", onBack)
                 EmptyState("This ride isn’t here any more.", message = "It may have been deleted.", actionLabel = "Back to Trips", onAction = onBack)
             }
-            is TripDetailState.Ready -> TripBody(state.trip, onBack, onAsk = { sheet = it }, onEndTrip = onEndTrip)
+            is TripDetailState.Ready -> TripBody(
+                state.trip, onBack, onAsk = { sheet = it }, onEndTrip = onEndTrip,
+                onStop = { stopId = it.id; sheet = TripSheet.STOP },
+            )
         }
     }
 }
 
 @Composable
-private fun TripBody(trip: TripDetailUi, onBack: () -> Unit, onAsk: (TripSheet) -> Unit, onEndTrip: () -> Unit) {
+private fun TripBody(trip: TripDetailUi, onBack: () -> Unit, onAsk: (TripSheet) -> Unit, onEndTrip: () -> Unit, onStop: (TripStopUi) -> Unit) {
     BackTopBar("Ride ${entryNumber(trip.number)} · ${trip.day}", trip.title, onBack)
     TrackFigure(trip)
     TripStats(trip)
+    StopsList(trip.stops, onStop)
     NoteRow(trip.note, onClick = { onAsk(TripSheet.NOTE) })
     OdometerRun(trip)
     FuelRun(trip)

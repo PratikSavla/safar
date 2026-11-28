@@ -152,7 +152,7 @@ sealed interface RxResult {
 
 /**
  * Decode an RX frame with the vehicle checksum [mode] (docs 3.2). [firstFrame] = the first cluster frame since
- * the connection, whose fuel value is discarded (docs 3.3). Gear is byte 23 when it is a letter or a digit.
+ * the connection, whose fuel value is discarded (docs 3.3).
  */
 fun decodeRx(frame: ByteArray, mode: ChecksumMode, firstFrame: Boolean, atMillis: Long): RxResult {
     val check = validateFrame(frame, mode)
@@ -163,9 +163,6 @@ fun decodeRx(frame: ByteArray, mode: ChecksumMode, firstFrame: Boolean, atMillis
     } catch (e: FrameException) {
         return RxResult.Invalid(e.message ?: "cluster fields do not parse")
     }
-    val b23 = data.unknown.b23
-    val gearChar = b23.toChar()
-    val gear = gearChar.takeIf { it in '0'..'9' || it in 'A'..'Z' || it in 'a'..'z' }
     return RxResult.Reading(
         ClusterReading(
             speedKmh = data.speedKmh,
@@ -173,8 +170,6 @@ fun decodeRx(frame: ByteArray, mode: ChecksumMode, firstFrame: Boolean, atMillis
             tripAKm = data.tripAKm,
             tripBKm = data.tripBKm,
             fuelBars = if (firstFrame) null else data.fuelBars,
-            gear = gear,
-            raw23 = b23,
             raw25 = data.unknown.b25,
             receivedAtMillis = atMillis,
         ),

@@ -53,11 +53,34 @@ interface TripDao {
     @Insert
     suspend fun insertStops(rows: List<TripStopEntity>)
 
-    @Query("DELETE FROM trip_stop WHERE tripId = :tripId")
-    suspend fun deleteStops(tripId: Long)
+    @Query("SELECT * FROM trip_stop WHERE tripId IN (:tripIds) ORDER BY tripId, `index`")
+    suspend fun stopsByTripIds(tripIds: List<Long>): List<TripStopEntity>
+
+    @Query(
+        "UPDATE trip SET endMillis = :endMillis, distanceKm = :distanceKm, topSpeedKmh = :topSpeedKmh, " +
+            "avgSpeedKmh = :avgSpeedKmh, odoStartKm = :odoStartKm, odoEndKm = :odoEndKm, " +
+            "fuelBarsStart = :fuelBarsStart, fuelBarsEnd = :fuelBarsEnd WHERE id = :id",
+    )
+    suspend fun finish(
+        id: Long,
+        endMillis: Long,
+        distanceKm: Double,
+        topSpeedKmh: Float,
+        avgSpeedKmh: Float,
+        odoStartKm: Int?,
+        odoEndKm: Int?,
+        fuelBarsStart: Int?,
+        fuelBarsEnd: Int?,
+    ): Int
+
+    @Query("SELECT * FROM trip WHERE id = :id")
+    suspend fun byId(id: Long): TripEntity?
 
     @Query("UPDATE trip SET note = :note WHERE id = :id")
     suspend fun setNote(id: Long, note: String?)
+
+    @Query("UPDATE trip_stop SET label = :label WHERE id = :id")
+    suspend fun setStopLabel(id: Long, label: String?)
 
     @Query("SELECT * FROM trip WHERE id IN (:ids)")
     suspend fun byIds(ids: List<Long>): List<TripEntity>
@@ -93,7 +116,8 @@ interface TripDao {
         if (sources.size != sourceIds.size) return -1L
         val trackRows = tracksByTripIds(sourceIds)
         val trackMap = trackRows.groupBy { it.tripId }.mapValues { (_, pts) -> pts.map { it.toModel() } }
-        val result = mergeTrips(sources.map { it.toModel() }, trackMap, mergedTitle)
+        val stopMap = stopsByTripIds(sourceIds).groupBy { it.tripId }.mapValues { (_, rows) -> rows.map { it.toModel() } }
+        val result = mergeTrips(sources.map { it.toModel() }, trackMap, mergedTitle, stopMap)
         val newTripId = insert(result.trip.toEntity().copy(id = 0))
         if (result.track.isNotEmpty()) {
             insertPoints(result.track.map { it.toEntity().copy(id = 0, tripId = newTripId) })
@@ -105,13 +129,18 @@ interface TripDao {
         return newTripId
     }
 
+    /** Deletes [mergedId] (its track and stops cascade) and re-inserts the source trips with their tracks and stops. */
     @Transaction
-    suspend fun undoMerge(mergedId: Long, originalTrips: List<TripEntity>, trackPoints: List<TrackPointEntity>) {
+    suspend fun undoMerge(
+        mergedId: Long,
+        originalTrips: List<TripEntity>,
+        trackPoints: List<TrackPointEntity>,
+        stops: List<TripStopEntity> = emptyList(),
+    ) {
         delete(mergedId)
         insertTrips(originalTrips)
-        if (trackPoints.isNotEmpty()) {
-            insertPoints(trackPoints)
-        }
+        if (trackPoints.isNotEmpty()) insertPoints(trackPoints)
+        if (stops.isNotEmpty()) insertStops(stops)
     }
 }
 

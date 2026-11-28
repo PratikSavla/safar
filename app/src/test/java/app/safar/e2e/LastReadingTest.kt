@@ -83,7 +83,7 @@ class LastReadingTest {
 
     @Test
     fun aStoredReadingShowsAsLastSeenAfterARestart() = runTest {
-        val stored = ClusterReading(0, 12_305, 128.7, 506.2, 4, 'N', 'N'.code, 0x1D, CLOCK_BASE - 3_600_000)
+        val stored = ClusterReading(0, 12_305, 128.7, 506.2, 4, 0x1D, CLOCK_BASE - 3_600_000)
         val rig = BikeRig(this, savedBike = SavedBikeRecord(MOTO_NAME, BIKE_ADDRESS))
         rig.bike.powerOff()
         rig.savedStore.keep(stored)

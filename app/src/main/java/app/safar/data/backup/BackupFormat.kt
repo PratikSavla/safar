@@ -37,6 +37,8 @@ data class BackupManifest(
 data class BackupCounts(
     val trips: Int = 0,
     val trackPoints: Int = 0,
+    /** Waypoints between merged legs of a trip. 0 in files written before 1.1.1. */
+    val stops: Int = 0,
     val fuelUps: Int = 0,
     val serviceItems: Int = 0,
     val serviceRecords: Int = 0,
@@ -185,6 +187,9 @@ data class SettingsDto(
     val bikeStyle: String? = null,
 )
 
-/** The paired bike at export time. Kept for the record; import leaves the phone's own pairing alone. */
+/**
+ * The paired bike at export time. Kept for the record; import leaves the phone's own pairing alone. [address]
+ * stays in the format for older files but is written empty since 1.1.1: a Bluetooth address is personal data.
+ */
 @Serializable
 data class SavedBikeDto(val name: String = "", val address: String = "")

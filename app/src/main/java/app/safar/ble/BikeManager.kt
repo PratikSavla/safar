@@ -1,6 +1,5 @@
 package app.safar.ble
 
-import android.util.Log
 import app.safar.ble.ReconnectPolicy.Action
 import app.safar.core.AlertSource
 import app.safar.core.BikeCatalog
@@ -16,7 +15,6 @@ import app.safar.data.SavedBikeStore
 import app.safar.data.ServiceRepository
 import app.safar.protocol.MAX_ICON_CODE
 import app.safar.protocol.MIN_ICON_CODE
-import app.safar.service.shouldRunService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +29,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * [BikeController] and [ClusterOutbox] of the app: scanner, reconnect policy, one [LinkRunner] at a time and
@@ -62,21 +59,19 @@ class BikeManager(
 
     private val _state = MutableStateFlow(BikeState())
     override val state: StateFlow<BikeState> = _state.asStateFlow()
+    private val publisher = LinkPublisher(_state)
 
-    private val _serviceWanted = MutableStateFlow<Boolean?>(null)
-
-    /**
-     * Whether the foreground service should run ([shouldRunService]). Null until the saved bike is loaded and
-     * acted on (or the rider connects), so the empty start-up state never stops a restarted service.
-     */
-    val serviceWanted: StateFlow<Boolean?> = _serviceWanted.asStateFlow()
-    private var restored = false
+    /** Whether the foreground service should run; see [LinkPublisher.serviceWanted]. */
+    val serviceWanted: StateFlow<Boolean?> = publisher.serviceWanted
 
     private var linkJob: Job? = null
     private var timerJob: Job? = null
     private var generation = 0
     private var nextAttemptAt = 0L
     private var autoConnectDone = false
+
+    /** A connect was refused for missing BLUETOOTH_CONNECT; [permissionsChanged] retries the saved bike. */
+    private var connectBlocked = false
 
     /** Set by the first connection to a bike; cleared only once a seed attempt has finished. */
     private var seedPending = false
@@ -116,7 +111,7 @@ class BikeManager(
             log.event("Connecting to saved bike", mapOf("bike" to record.name, "address" to record.address))
             apply(policy.connect(record.address))
         }
-        restored = true
+        publisher.restored = true
         publishLink()
     }
 
@@ -139,7 +134,7 @@ class BikeManager(
     override fun connect(address: String) {
         scope.launch {
             autoConnectDone = true
-            restored = true
+            publisher.restored = true
             scanner.stop()
             apply(policy.connect(address))
         }
@@ -149,6 +144,8 @@ class BikeManager(
         scope.launch {
             autoConnectDone = true
             log.event("User disconnect")
+            connectBlocked = false
+            publisher.clearGaveUp()
             apply(policy.disconnect())
         }
     }
@@ -157,17 +154,22 @@ class BikeManager(
         scope.launch {
             autoConnectDone = true
             log.event("Forget bike")
+            connectBlocked = false
+            publisher.clearGaveUp()
             keeper.forget()
             apply(policy.disconnect())
             _state.update { it.copy(saved = null, lastCluster = null, deviceInfo = null, mtu = null) }
-            try {
-                savedStore.clear()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Clearing the saved bike failed", e)
-                log.event("Forget bike failed", mapOf("error" to (e.message ?: "")), error = true)
-            }
+            records.clear()
+        }
+    }
+
+    override fun permissionsChanged() {
+        scope.launch {
+            val saved = savedStore.saved.value
+            if (!connectBlocked || saved == null || policy.address != null || !radio.canConnect()) return@launch
+            connectBlocked = false
+            log.event("Connect permission granted: connecting to saved bike", mapOf("bike" to saved.name))
+            apply(policy.connect(saved.address))
         }
     }
 
@@ -205,11 +207,10 @@ class BikeManager(
                 Action.CloseLink -> closeLink()
                 is Action.Find -> finder.find(nameFor(action.address)) { apply(policy.onFindDone(it)) }
                 Action.StopFind -> finder.cancel()
-                is Action.GiveUp -> log.event(
-                    "Reconnect gave up",
-                    mapOf("address" to action.address, "afterS" to "${action.afterMs / 1000}"),
-                    error = true,
-                )
+                is Action.GiveUp -> {
+                    publisher.onGaveUp()
+                    log.event("Reconnect gave up", mapOf("address" to action.address, "afterS" to "${action.afterMs / 1000}"), error = true)
+                }
             }
         }
         publishLink()
@@ -243,6 +244,7 @@ class BikeManager(
         closeLink()
         if (!radio.canConnect()) {
             log.event("Connect needs permission", mapOf("permission" to "BLUETOOTH_CONNECT"), error = true)
+            connectBlocked = true
             apply(policy.disconnect())
             return
         }
@@ -268,7 +270,10 @@ class BikeManager(
             apply(policy.onLinkReady())
             val sameBike = !target.firstConnection // Device Information comes later, in onDeviceInfo.
             _state.update { it.copy(mtu = ready.mtu, deviceInfo = it.deviceInfo.takeIf { sameBike }, framesReceived = 0) }
-            if (target.firstConnection) seedPending = true
+            if (target.firstConnection) {
+                seedPending = true
+                keeper.newBike()
+            }
             if (records.needsSave(name, target.address)) scope.launch { records.save(name, target.address) }
         }
 
@@ -279,10 +284,8 @@ class BikeManager(
 
         override fun onReading(reading: ClusterReading) {
             if (gen != generation) return
-            _state.update {
-                it.copy(cluster = reading, lastCluster = reading, framesReceived = it.framesReceived + 1)
-            }
-            keeper.onReading(reading)
+            val kept = keeper.onReading(reading)
+            _state.update { it.copy(cluster = reading, lastCluster = kept, framesReceived = it.framesReceived + 1) }
             if (seedPending) {
                 // Survives a link that drops before its first reading; a failed seed is tried on the next one.
                 seedPending = false
@@ -292,9 +295,6 @@ class BikeManager(
     }
 
     private fun publishLink() {
-        val name = policy.address?.let { nameFor(it) ?: it } ?: ""
-        val link = linkStateFor(policy.state, _state.value.scanning, name, nextAttemptAt)
-        _state.update { it.copy(link = link) }
-        if (restored) _serviceWanted.value = shouldRunService(policy.state)
+        publisher.publish(policy.state, policy.address?.let { nameFor(it) ?: it } ?: "", nextAttemptAt)
     }
 }

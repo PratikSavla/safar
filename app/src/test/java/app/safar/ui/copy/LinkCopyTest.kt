@@ -77,9 +77,19 @@ class LinkCopyTest {
     fun `shared phrases match the voice guide`() {
         assertEquals("Coming soon", Phrases.COMING_SOON)
         assertEquals("Waiting for the bike", Phrases.WAITING_FOR_BIKE)
-        assertEquals("Bike is off or out of range. We’ll reconnect as soon as it’s back.", Phrases.BIKE_AWAY)
+        assertEquals("We’ll reconnect as soon as it’s back.", Phrases.RECONNECT_PROMISE)
         assertEquals("Allow Safar to read Google Maps and WhatsApp alerts", Phrases.ALLOW_ALERTS)
         assertEquals("You’re now a developer", Phrases.DEVELOPER_ON)
         assertEquals("Developer mode is off", Phrases.DEVELOPER_OFF)
+    }
+
+    @Test
+    fun `after reconnects gave up the card and notification say so and point to Connect`() {
+        val lost = BikeState(link = LinkState.Idle, saved = saved, reconnectGaveUp = true)
+        assertEquals("Couldn’t find your bike", LinkCopy.headline(lost))
+        assertEquals("Couldn’t find your bike", LinkCopy.notificationTitle(lost))
+        assertEquals("Stopped trying after 10 tries. Turn the ignition on, then tap Connect.", LinkCopy.detail(lost))
+        assertEquals("Not connected", LinkCopy.headline(lost.copy(reconnectGaveUp = false)), "rider disconnect")
+        assertEquals("Looking for your bike", LinkCopy.headline(lost.copy(link = LinkState.Searching)), "rider scans again")
     }
 }

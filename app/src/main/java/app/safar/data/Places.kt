@@ -12,10 +12,7 @@ data class SharedPlace(
     val source: PlaceSource = PlaceSource.MAPS,
 )
 
-data class LatLng(val lat: Double, val lng: Double)
-
 private val HTTP_LINK = Regex("^https?://")
-private val LAT_LNG = Regex("""^\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$""")
 
 /** Longest shared text accepted. Google Maps place shares are well under 2 KB; the text rides in saved state. */
 const val SHARE_MAX_CHARS = 4_000
@@ -40,15 +37,6 @@ fun parseMapsShare(text: String?): SharedPlace? {
 
 /** The intent URI that starts Google Maps navigation to [query] in two-wheeler mode. */
 fun navUri(query: String): String = "google.navigation:q=${encodeUriComponent(query)}&mode=l"
-
-/** Parses "10.5,70.25" (spaces allowed). Null when malformed or out of range. */
-fun parseLatLng(text: String?): LatLng? {
-    val m = LAT_LNG.matchEntire(text ?: return null) ?: return null
-    val lat = m.groupValues[1].toDoubleOrNull() ?: return null
-    val lng = m.groupValues[2].toDoubleOrNull() ?: return null
-    if (lat !in -90.0..90.0 || lng !in -180.0..180.0) return null
-    return LatLng(lat, lng)
-}
 
 /** "lat,lng" query for Google Maps, 6 decimals (about 0.1 m). */
 fun latLngQuery(lat: Double, lng: Double): String =

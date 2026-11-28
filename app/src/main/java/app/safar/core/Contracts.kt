@@ -15,6 +15,8 @@ interface BikeController {
     fun forgetBike()
     /** Debug: send one navigation frame with this icon code 1..45 (assignment task 4). */
     fun sendIconTest(iconCode: Int)
+    /** Runtime permissions may have changed (activity resume): a connect refused for permission is retried. */
+    fun permissionsChanged() {}
 }
 
 /**

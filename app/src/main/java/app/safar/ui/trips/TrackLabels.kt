@@ -97,22 +97,53 @@ private fun mergedLabels(start: XY, end: XY, spec: EndLabelSpec, area: Area): En
  * spot that fits; failing that, the right-hand spot pushed inside the box.
  */
 private fun place(at: XY, size: LabelSize, clearance: Float, area: Area, avoid: List<LabelBox>): LabelBox {
-    val left = at.x - clearance - size.w
-    val right = at.x + clearance
-    val above = at.y - clearance - size.h
-    val below = at.y + clearance
-    val spots = listOf(
-        XY(right, at.y - size.h / 2), XY(left, at.y - size.h / 2),
-        XY(at.x - size.w / 2, above), XY(at.x - size.w / 2, below),
-        XY(right, above), XY(right, below), XY(left, above), XY(left, below),
-    ).map { LabelBox(it.x, it.y, size.w, size.h) }
-    val inside = spots.filter(area::holds)
-    val free = inside.filter { spot -> avoid.none { it.overlaps(spot) } }
-    return free.minByOrNull(area::routeHits)
-        ?: inside.firstOrNull()
+    val spots = spotsAround(at, size, clearance)
+    return placeFree(spots, area, avoid)
+        ?: spots.firstOrNull(area::holds)
         ?: spots.first().let {
             it.copy(x = it.x.coerceIn(0f, maxOf(0f, area.width - it.w)), y = it.y.coerceIn(0f, maxOf(0f, area.height - it.h)))
         }
 }
 
-private fun markerBox(at: XY, half: Float) = LabelBox(at.x - half, at.y - half, half * 2, half * 2)
+/** Right, left, above and below [at], then the four corners. */
+private fun spotsAround(at: XY, size: LabelSize, clearance: Float): List<LabelBox> {
+    val left = at.x - clearance - size.w
+    val right = at.x + clearance
+    val above = at.y - clearance - size.h
+    val below = at.y + clearance
+    return listOf(
+        XY(right, at.y - size.h / 2), XY(left, at.y - size.h / 2),
+        XY(at.x - size.w / 2, above), XY(at.x - size.w / 2, below),
+        XY(right, above), XY(right, below), XY(left, above), XY(left, below),
+    ).map { LabelBox(it.x, it.y, size.w, size.h) }
+}
+
+/** Of [spots] inside the box and clear of [avoid], the one the route crosses least; null when none is free. */
+private fun placeFree(spots: List<LabelBox>, area: Area, avoid: List<LabelBox>): LabelBox? =
+    spots.filter { spot -> area.holds(spot) && avoid.none { it.overlaps(spot) } }.minByOrNull(area::routeHits)
+
+/** The square a marker of half-size [half] covers at [at]. */
+fun markerBox(at: XY, half: Float) = LabelBox(at.x - half, at.y - half, half * 2, half * 2)
+
+/**
+ * Labels for stop dots at [stops] (box pixels), [sizes] in the same order. Each label keeps clear of [avoid] (the
+ * START / END labels and markers), every stop dot and the labels placed before it. A label with no free spot is
+ * null: the map leaves it out rather than draw it over another.
+ */
+fun placeStopLabels(
+    stops: List<XY>,
+    sizes: List<LabelSize>,
+    track: List<XY>,
+    spec: EndLabelSpec,
+    width: Float,
+    height: Float,
+    avoid: List<LabelBox>,
+): List<LabelBox?> {
+    val area = Area(width, height, track, spec.routeClearance)
+    val taken = avoid.toMutableList()
+    stops.forEach { taken += markerBox(it, spec.markerHalf) }
+    return stops.mapIndexed { i, at ->
+        val size = sizes.getOrNull(i) ?: return@mapIndexed null
+        placeFree(spotsAround(at, size, spec.gap), area, taken)?.also { taken += it }
+    }
+}

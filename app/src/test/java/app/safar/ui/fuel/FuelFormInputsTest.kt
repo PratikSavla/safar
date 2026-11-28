@@ -2,6 +2,7 @@ package app.safar.ui.fuel
 
 import app.safar.data.FuelField
 import app.safar.data.FuelFixtures
+import app.safar.data.OdoSource
 import app.safar.data.OdoSuggestion
 import app.safar.data.OdoSuggestionSource
 import java.time.Instant
@@ -62,6 +63,34 @@ class FuelFormInputsTest {
             FieldMessage("Lower than the last fuel-up (11,894 km)", error = true),
             fieldMessages(low, validate(low, ups, null, 12.0, at))[FuelField.ODO],
         )
+    }
+
+    @Test
+    fun `fills on the same day are ordered by odometer, not by the noon stand-in`() {
+        // An evening fill on 27 Oct is saved; the rider then logs that day's other fill, which is back-dated to noon.
+        val evening = FuelFixtures.FUEL_UPS[4].copy(id = 9, atMillis = Instant.parse("2026-10-27T18:00:00Z").toEpochMilli(), odometerKm = 11_930)
+        val all = ups + evening
+        val form = FuelForm("3", "300", "11940", day = today - 6)
+        val at = recordMillis(form, null, now, utc)
+        val v = validate(form, all, null, 12.0, at, utc)
+        assertTrue(v.ok, "the higher odometer was the later fill of that day")
+        assertEquals(listOf(1L, 2L, 3L, 4L, 9L), validationBase(all, null, at, 11_940, utc).map { it.id })
+        val morning = form.copy(odo = "11910")
+        assertTrue(validate(morning, all, null, 12.0, at, utc).ok)
+        assertEquals(listOf(5L, 6L, 9L), laterFuelUps(all, null, at, 11_910, utc).map { it.id })
+        val tooHigh = form.copy(odo = "12000")
+        assertEquals("Higher than a later fuel-up (11,952 km)", validate(tooHigh, all, null, 12.0, at, utc).errors[FuelField.ODO])
+    }
+
+    @Test
+    fun `a back-dated fill's odometer is typed, never a correction of today's reading`() {
+        val live = OdoSuggestion(12_301, OdoSuggestionSource.BIKE, now)
+        val form = FuelForm("3", "300", "11920", day = today - 6)
+        val at = recordMillis(form, null, now, utc)
+        val saved = assertNotNull(toFuelUp(form, validate(form, ups, null, 12.0, at, utc), null, live, now, barsNow = null, zone = utc))
+        assertEquals(OdoSource.MANUAL, saved.odoSource)
+        val sameDay = assertNotNull(toFuelUp(form.copy(odo = "12305", day = null), validate(form.copy(odo = "12305", day = null), ups, null, 12.0), null, live, now, null, utc))
+        assertEquals(OdoSource.EDITED, sameDay.odoSource)
     }
 
     @Test

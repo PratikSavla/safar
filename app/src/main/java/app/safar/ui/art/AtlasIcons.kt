@@ -127,9 +127,6 @@ object AtlasIcons {
             "light" to light,
             "papers" to papers, "download" to download,
         )
-
-    /** Icon by prototype name; unknown names fall back to [info] like icons.js. */
-    fun byName(name: String): ImageVector = all[name] ?: info
 }
 
 private const val WRENCH = "M14.5 4.5a4 4 0 0 0-4.8 5.3L4 15.5 6.5 18l5.7-5.7a4 4 0 0 0 5.3-4.8l-2.3 2.3-2.3-.5-.5-2.3z"

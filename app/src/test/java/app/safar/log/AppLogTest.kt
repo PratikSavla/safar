@@ -60,7 +60,6 @@ class AppLogTest {
         val debug = MutableStateFlow(true)
         val (log, _) = newLog(debug)
         runCurrent()
-        assertEquals(20_000, log.currentCapacity)
         repeat(1200) { log.event("e$it") }
         advanceTimeBy(300)
         assertEquals(1200, log.records.value.size)

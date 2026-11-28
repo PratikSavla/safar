@@ -94,7 +94,7 @@ class ServiceHistoryViewModel(
         }
     }
 
-    /** Removes record [id] from the history. Its bills stay in Papers. */
+    /** Removes record [id] from the history and recounts the item that counted from it. Its bills stay in Papers. */
     fun deleteRecord(id: Long) {
         val row = state.value.rows.firstOrNull { it.id == id } ?: return
         launchLogged(TAG, "delete of service record $id", { notices.post("Couldn’t remove it. Try again.") }) {

@@ -5,6 +5,7 @@ import app.safar.core.AlertSource
 import app.safar.core.FeedItem
 import app.safar.core.FeedKind
 import app.safar.data.Settings
+import app.safar.ui.copy.SwitchCopy
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -67,3 +68,16 @@ fun callCardText(call: ActiveCall, settings: Settings): Pair<String, String> {
 
 /** Small line under a counter: who was last, or that nothing waits. */
 fun tallyLine(count: Int, lastName: String?): String = if (count > 0 && lastName != null) "last: $lastName" else if (count > 0) "waiting" else "none waiting"
+
+enum class WhatsAppAlert { CALLS, MESSAGES }
+
+/** A WhatsApp alert switch row, ready to draw. Without WhatsApp it shows off and disabled, with a note. */
+data class WhatsAppSwitch(val title: String, val checked: Boolean, val enabled: Boolean, val subtitle: String)
+
+fun whatsAppSwitch(kind: WhatsAppAlert, settings: Settings, installed: Boolean): WhatsAppSwitch {
+    val (title, on, subtitle) = when (kind) {
+        WhatsAppAlert.CALLS -> Triple("WhatsApp calls", settings.alertWhatsAppCalls, SwitchCopy.WHATSAPP_CALLS)
+        WhatsAppAlert.MESSAGES -> Triple("WhatsApp messages", settings.alertWhatsAppMessages, SwitchCopy.WHATSAPP_MESSAGES)
+    }
+    return if (installed) WhatsAppSwitch(title, on, true, subtitle) else WhatsAppSwitch(title, false, false, SwitchCopy.WHATSAPP_MISSING)
+}

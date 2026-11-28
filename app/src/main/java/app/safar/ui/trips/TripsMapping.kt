@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import app.safar.core.RideState
 import app.safar.data.TrackPoint
 import app.safar.data.Trip
+import app.safar.data.TripStop
 import app.safar.data.filterTrack
 import app.safar.data.toFix
 import app.safar.ui.format.Formatters
@@ -146,15 +147,15 @@ fun tripsUiState(trips: List<Trip>, ride: RideState, bikeName: String?, nowMilli
     )
 }
 
-/** A postcard's ink track, filtered and thinned, as parallel latitude and longitude lists. */
-data class TrackThumb(val lat: List<Double>, val lng: List<Double>) {
+/** A postcard's ink track, filtered and thinned, as parallel latitude and longitude lists, and its stop dots. */
+data class TrackThumb(val lat: List<Double>, val lng: List<Double>, val stops: List<TripStopUi> = emptyList()) {
     companion object {
         val Empty = TrackThumb(emptyList(), emptyList())
     }
 }
 
 /** GPS jumps filtered out, then at most [max] points kept. Runs over the whole track: call it off the main thread. */
-fun trackThumb(track: List<TrackPoint>, max: Int = THUMB_POINTS): TrackThumb {
+fun trackThumb(track: List<TrackPoint>, max: Int = THUMB_POINTS, stops: List<TripStop> = emptyList()): TrackThumb {
     val kept = thin(filterTrack(track.map { it.toFix() }), max)
-    return TrackThumb(kept.map { it.lat }, kept.map { it.lng })
+    return TrackThumb(kept.map { it.lat }, kept.map { it.lng }, stops.map { TripStopUi(it.lat, it.lng, it.label, it.id) })
 }

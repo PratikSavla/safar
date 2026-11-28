@@ -44,6 +44,9 @@ internal class BikeRecords(
         log.event("Service reminders", mapOf("seeded" to "$seeded", "odometerKm" to "$odometerKm"))
     }
 
+    /** Deletes the saved bike; returns whether it completed. */
+    suspend fun clear() = guardedIo("Forget bike") { savedStore.clear() }
+
     /** Runs [block], logging a failure; returns whether it completed. */
     private suspend fun guardedIo(what: String, block: suspend () -> Unit): Boolean {
         try {

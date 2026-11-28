@@ -7,6 +7,7 @@ import app.safar.data.avgMovingSpeedKmh
 import app.safar.data.filterTrack
 import app.safar.data.toFix
 import app.safar.data.withTrackStats
+import app.safar.ui.format.Formatters
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
@@ -15,8 +16,27 @@ import kotlin.math.roundToInt
 /** Fuel bars at connect and disconnect, with the line the page prints under them. */
 data class TripFuelUi(val start: Int, val end: Int, val max: Int, val aside: String, val note: String)
 
-/** A stop dot to draw on the map at its coordinates. */
-data class TripStopUi(val lat: Double, val lng: Double, val label: String?)
+/**
+ * A stop on the ride: a dot on the map and a row in the stops list. [label] is the rider's name for it, [number]
+ * counts from 1 in time order and [time] is when the rider got there.
+ */
+data class TripStopUi(
+    val lat: Double,
+    val lng: Double,
+    val label: String?,
+    val id: Long = 0,
+    val number: Int = 0,
+    val time: String = "",
+) {
+    /** The list's title: the rider's name, else "Stop 2". */
+    val name: String get() = label ?: "Stop $number"
+
+    /** The map's short label: the rider's name, else the number the list shows. */
+    val mapLabel: String get() = label ?: number.toString()
+}
+
+/** Longest stop name, as for a ride title. */
+const val STOP_LABEL_MAX = 40
 
 data class TripDetailUi(
     val id: Long,
@@ -24,7 +44,7 @@ data class TripDetailUi(
     val day: String,
     val title: String,
     val km: Double,
-    /** Developer mode only: "bike odometer" when both odometer readings exist, else "phone GPS". */
+    /** Developer mode only: where [km] came from, see [distanceSource]. */
     val distanceSource: String,
     val minutes: Long,
     val avgKmh: Float,
@@ -92,7 +112,7 @@ fun tripDetail(
         day = dayTimeLabel(trip.startMillis, zone, is24h),
         title = trip.title,
         km = trip.distanceKm,
-        distanceSource = if (trip.odoStartKm != null && trip.odoEndKm != null) "bike odometer" else "phone GPS",
+        distanceSource = distanceSource(trip, track),
         minutes = tripMinutes(trip, nowMillis),
         avgKmh = tripAverage(trip, track),
         topKmh = trip.topSpeedKmh,
@@ -104,9 +124,25 @@ fun tripDetail(
         fixes = track.size,
         recording = recordingTripId == trip.id && trip.endMillis == null,
         note = trip.note,
-        stops = stops.map { TripStopUi(it.lat, it.lng, it.label) },
+        stops = stopsUi(stops, zone, is24h),
     )
 }
+
+/**
+ * Matches [app.safar.phone.tripDistanceKm]: GPS distance is used whenever GPS moved, the odometer difference
+ * only when it did not. A track of two or more points means GPS measured the ride.
+ */
+internal fun distanceSource(trip: Trip, track: List<TrackPoint>): String =
+    if (track.size < 2 && trip.odoStartKm != null && trip.odoEndKm != null) "bike odometer" else "phone GPS"
+
+/** Stops in time order, numbered from 1, with their arrival time on the phone's clock. */
+fun stopsUi(stops: List<TripStop>, zone: ZoneId, is24h: Boolean): List<TripStopUi> =
+    stops.sortedBy { it.index }.mapIndexed { i, s ->
+        TripStopUi(s.lat, s.lng, s.label, s.id, i + 1, Formatters.clock(s.atMillis, zone, is24h))
+    }
+
+/** A stop name is saved trimmed, at most [STOP_LABEL_MAX] characters; blank clears it. */
+fun cleanStopLabel(input: String): String? = input.trim().take(STOP_LABEL_MAX).trim().ifEmpty { null }
 
 /** A rename is saved trimmed, at most [max] characters; blank keeps the old title. */
 fun cleanTitle(input: String, old: String, max: Int = 40): String = input.trim().take(max).ifEmpty { old }

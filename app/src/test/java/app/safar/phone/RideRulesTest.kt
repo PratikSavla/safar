@@ -103,20 +103,72 @@ class RideRulesTest {
     }
 
     @Test
-    fun manualStopPreventsImmediateRestartUntilMovement() {
+    fun manualStopHoldsUntilStillForTheIdleTimeThenMovementStarts() {
         val rules = TripRules()
         assertEquals(TripDecision.Start(viaBike = true), rules.evaluate(1_000, BikeLink.CONNECTED, 0f))
+        rules.stop(2_000)
+        assertFalse(rules.recording)
+
+        // Riding on after "End this ride": no new trip, not even after the 20 s movement start.
+        for (t in 3_000L..60_000L step 1_000L) assertEquals(TripDecision.None, rules.evaluate(t, BikeLink.CONNECTED, 40f))
+        // Stopped, but not yet for the idle time.
+        assertEquals(TripDecision.None, rules.evaluate(300_000, BikeLink.CONNECTED, 0f))
+        // Still for 300 s since the last movement: waiting for movement, the link alone does not start one.
+        assertEquals(TripDecision.None, rules.evaluate(360_000, BikeLink.CONNECTED, 0f))
+        assertEquals(TripDecision.None, rules.evaluate(361_000, BikeLink.CONNECTED, 0f))
+        assertEquals(TripDecision.Start(viaBike = true), rules.evaluate(362_000, BikeLink.CONNECTED, 15f))
         assertTrue(rules.recording)
+    }
 
-        rules.stop()
+    @Test
+    fun aDropOutAfterAManualStopDoesNotStartANewTrip() {
+        val rules = TripRules()
+        rules.evaluate(1_000, BikeLink.CONNECTED, 0f)
+        rules.stop(2_000)
+
+        assertEquals(TripDecision.None, rules.evaluate(3_000, BikeLink.LOST, 20f))
+        assertEquals(TripDecision.None, rules.evaluate(4_000, BikeLink.CONNECTED, 20f))
+        assertEquals(TripDecision.None, rules.evaluate(5_000, BikeLink.CONNECTED, 0f))
         assertFalse(rules.recording)
+    }
 
-        // Stationary while connected does not immediately restart
-        assertEquals(TripDecision.None, rules.evaluate(2_000, BikeLink.CONNECTED, 0f))
+    @Test
+    fun disconnectingAfterAManualStopLetsTheNextConnectStartATrip() {
+        val rules = TripRules()
+        rules.evaluate(1_000, BikeLink.CONNECTED, 0f)
+        rules.stop(2_000)
+
+        assertEquals(TripDecision.None, rules.evaluate(3_000, BikeLink.OFF, 0f))
+        assertEquals(TripDecision.Start(viaBike = true), rules.evaluate(4_000, BikeLink.CONNECTED, 0f))
+    }
+
+    @Test
+    fun aRideStartedByHandWithoutTheBikeEndsAfterTheIdleTime() {
+        val rules = TripRules(idleEndMs = 300_000L)
+        assertEquals(TripDecision.Start(viaBike = false), rules.forceStart(viaBike = false, nowMillis = 0))
+        assertTrue(rules.recording)
+        assertEquals(TripDecision.None, rules.evaluate(60_000, BikeLink.OFF, 30f))
+        assertEquals(TripDecision.None, rules.evaluate(359_999, BikeLink.OFF, 0f), "idle 299.999 s since the last movement")
+        assertEquals(TripDecision.End, rules.evaluate(360_000, BikeLink.OFF, 0f))
         assertFalse(rules.recording)
+    }
 
-        // As soon as bike moves above 10 km/h, new ride starts easily!
-        assertEquals(TripDecision.Start(viaBike = true), rules.evaluate(3_000, BikeLink.CONNECTED, 15f))
+    @Test
+    fun aRideStartedByHandWithTheBikeEndsWhenTheRiderDisconnects() {
+        val rules = TripRules(idleEndMs = 300_000L)
+        rules.forceStart(viaBike = true, nowMillis = 0)
+        assertEquals(TripDecision.None, rules.evaluate(400_000, BikeLink.CONNECTED, 0f), "standing still with the bike keeps the ride")
+        assertEquals(TripDecision.End, rules.evaluate(401_000, BikeLink.OFF, 0f))
+    }
+
+    @Test
+    fun aRideStartedByHandAfterEndingOneByHandRecords() {
+        val rules = TripRules()
+        rules.evaluate(0, BikeLink.CONNECTED, 40f)
+        rules.stop(1_000)
+        assertFalse(rules.recording)
+        assertEquals(TripDecision.Start(viaBike = true), rules.forceStart(viaBike = true, nowMillis = 2_000))
+        assertEquals(TripDecision.None, rules.evaluate(3_000, BikeLink.CONNECTED, 40f))
         assertTrue(rules.recording)
     }
 }

@@ -25,7 +25,7 @@ class LastReadingStoreTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val bike = SavedBikeRecord("SBM01A1B2C3D", "AA:BB:CC:00:11:22")
-    private val reading = ClusterReading(0, 12_305, 128.7, 506.2, 4, 'N', 'N'.code, 0x1D, 1_793_000_000_000L)
+    private val reading = ClusterReading(0, 12_305, 128.7, 506.2, 4, 0x1D, 1_793_000_000_000L)
 
     @After
     fun tearDown() = scope.cancel()
@@ -51,12 +51,12 @@ class LastReadingStoreTest {
     }
 
     @Test
-    fun missingFuelAndGearStayMissing() = runBlocking {
+    fun missingFuelStaysMissing() = runBlocking {
         val store = open()
         store.save(bike)
         store.saveReading(reading)
         store.awaitReading(reading)
-        val noFuel = reading.copy(fuelBars = null, gear = null, receivedAtMillis = reading.receivedAtMillis + 1_000)
+        val noFuel = reading.copy(fuelBars = null, receivedAtMillis = reading.receivedAtMillis + 1_000)
         store.saveReading(noFuel)
         assertEquals(noFuel, store.awaitReading(noFuel))
     }

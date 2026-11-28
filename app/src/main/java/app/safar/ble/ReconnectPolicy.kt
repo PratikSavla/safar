@@ -8,18 +8,20 @@ import app.safar.protocol.Timing
  * no timers. A lost link or a failed connect waits 2 s, 5 s, then every 10 s (the original app's 10 s reconnect
  * timer, docs 2.4), and connects directly to the same address (no scan). After [findAfter] failed connects in a row it runs one scan for the bike by
  * name ([Action.Find]), at most once per [findIntervalMs] on [clock], because an address may rotate: a bike
- * found there is connected at once, else the back-off goes on. Like the original app, reconnects never stop on
- * their own by default; with a [windowMs], they stop once that long has passed since the link was lost or the
- * first connect failed: no connect or scan starts later, and the policy goes [State.Idle] with [Action.GiveUp].
- * A user disconnect stops it. Bluetooth off stops it and
- * remembers the address; Bluetooth on resumes it with a fresh window.
+ * found there is connected at once, else the back-off goes on. Unlike the original app, which retries forever,
+ * reconnects stop after [maxAttempts] failed reconnects in a row (null: never); with a [windowMs], they also
+ * stop once that long has passed since the link was lost or the first connect failed. Either way no connect or
+ * scan starts later, and the policy goes [State.Idle] with [Action.GiveUp]. A user disconnect stops it.
+ * Bluetooth off stops it and remembers the address; Bluetooth on resumes it with fresh attempts and window.
  */
 class ReconnectPolicy(
     private val clock: () -> Long = { 0L },
     private val findAfter: Int = ConnectTiming.FIND_AFTER_FAILURES,
     private val findIntervalMs: Long = ConnectTiming.FIND_MIN_INTERVAL_MS,
-    /** Null: keep reconnecting until the rider disconnects or Bluetooth turns off, like the original app. */
+    /** Null: no time limit on reconnects. */
     private val windowMs: Long? = null,
+    /** Reconnects tried before giving up; null: keep reconnecting until the rider disconnects, like the original app. */
+    private val maxAttempts: Int? = ConnectTiming.MAX_RECONNECTS,
     /** Last, so `ReconnectPolicy { attempt -> ... }` sets it. */
     private val delayFor: (attempt: Int) -> Long = Timing::reconnectDelayMs,
 ) {
@@ -57,7 +59,10 @@ class ReconnectPolicy(
         /** Stop the running [Find] scan; no result is expected any more. */
         data object StopFind : Action
 
-        /** Reconnects to [address] stopped [afterMs] after the link was lost; the policy is now Idle. */
+        /**
+         * Reconnects to [address] stopped [afterMs] after the link was lost (too many attempts, or past the
+         * window); the policy is now Idle.
+         */
         data class GiveUp(val address: String, val afterMs: Long) : Action
     }
 
@@ -121,6 +126,7 @@ class ReconnectPolicy(
         }
         failures = if (state is State.Connecting) failures + 1 else 0
         if (lostAt == null) lostAt = clock()
+        if (maxAttempts != null && attempt > maxAttempts) return listOf(Action.CloseLink, giveUp(address))
         if (failures >= findAfter && findAllowed() && !windowOver(0)) {
             failures = 0
             lastFindAt = clock()

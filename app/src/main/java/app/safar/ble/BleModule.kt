@@ -39,7 +39,7 @@ object BleModule {
         val scope = CoroutineScope(parent + SupervisorJob(parent.job) + errors)
 
         val files = LogFileStore(File(app.filesDir, "logs"), File(app.cacheDir, "exports"), header = ::headerInfo)
-        val log = AppLog(scope, AppContainer.settings.settings.map { it.debugLog }, files)
+        val log = AppLog(scope, AppContainer.settings.settings.map { it.debugLog && it.developerMode }, files)
         AppContainer.log = log
 
         val manager = BikeManager(

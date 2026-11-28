@@ -42,6 +42,9 @@ data class NavStack(
         return copy(entries = listOf(StackEntry(nextId, route)), nextId = nextId + 1, direction = NavDirection.FORWARD)
     }
 
+    /** This stack without the pages of [routes]; empty when nothing else is left. */
+    fun without(routes: Set<Route>): NavStack = copy(entries = entries.filterNot { it.route in routes })
+
     /** Entry ids in this stack that are gone in [next]: their saved state and ViewModels can be dropped. */
     fun removedIn(next: NavStack): List<Long> {
         val kept = next.entries.mapTo(HashSet()) { it.id }
@@ -52,6 +55,8 @@ data class NavStack(
     fun encode(): ArrayList<String> = entries.mapTo(ArrayList()) { "${it.id}$ID_SEP${RouteCodec.encode(it.route)}" }
 
     companion object {
+        /** Pages only Developer mode shows. A stack restored with Developer mode off drops them. */
+        val DEV_ROUTES: Set<Route> = setOf(Route.Log, Route.IconTest)
         private val ROOTS = setOf(Route.Home, Route.Onboarding)
         private const val ID_SEP = '|'
 

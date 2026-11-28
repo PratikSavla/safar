@@ -13,8 +13,3 @@ fun PhoneEventLog.info(name: String, detail: Map<String, String> = emptyMap()) =
 
 /** Shorthand for an error event. */
 fun PhoneEventLog.error(name: String, detail: Map<String, String> = emptyMap()) = event(name, detail, true)
-
-/** Discards everything. For tests and previews. */
-object NoPhoneLog : PhoneEventLog {
-    override fun event(name: String, detail: Map<String, String>, error: Boolean) = Unit
-}

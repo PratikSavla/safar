@@ -120,6 +120,7 @@ internal fun Postcard(
             TrackMap(
                 thumb.lat, thumb.lng,
                 Modifier.size(120.dp, 96.dp).background(c.card2, AtlasShapes.tiny).border(1.dp, c.rule, AtlasShapes.tiny),
+                stops = thumb.stops,
             )
             PostcardText(row, Modifier.weight(1f))
         }

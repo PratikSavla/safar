@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 
 class ServiceRulesTest {
     private val saved = SavedBike("SBM01A1B2C3D", "00:11:22:33:44:55", BikeCatalog.forBleName("SBM01A1B2C3D"))
-    private val reading = ClusterReading(0, 12345, 1.0, 2.0, 4, 'N', 'N'.code, 0x1D, 0L)
+    private val reading = ClusterReading(0, 12345, 1.0, 2.0, 4, 0x1D, 0L)
     private val device = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
     private val location = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
 

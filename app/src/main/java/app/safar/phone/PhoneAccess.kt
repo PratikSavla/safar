@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
 import android.telecom.TelecomManager
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
@@ -31,10 +30,6 @@ object PhoneAccess {
     /** True when the rider gave Safar notification access (Maps navigation and WhatsApp alerts). */
     fun hasNotificationAccess(context: Context): Boolean =
         context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
-
-    /** Opens the system screen where the rider grants notification access. */
-    fun notificationAccessIntent(): Intent =
-        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /** Opens Google Maps in the Play Store app, or on the web when there is no store app. */
     fun openMapsInPlayStore(context: Context) {

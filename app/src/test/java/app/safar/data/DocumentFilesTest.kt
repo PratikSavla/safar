@@ -56,11 +56,11 @@ class DocumentFilesTest {
     }
 
     @Test
-    fun replaceWithSwapsInTheStagedFolder() {
+    fun aCommittedSwapKeepsOnlyTheStagedFolder() {
         val files = store()
         files.save(ByteArrayInputStream(byteArrayOf(1)), "image/png")
         val staging = tmp.newFolder("staging").also { File(it, "a.pdf").writeBytes(byteArrayOf(2)) }
-        files.replaceWith(staging)
+        files.swapIn(staging).commit()
         assertEquals(listOf("a.pdf"), files.dir.list()!!.toList())
         assertFalse(staging.exists())
     }

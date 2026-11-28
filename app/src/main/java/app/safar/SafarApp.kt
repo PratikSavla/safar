@@ -4,7 +4,9 @@ import android.app.Application
 import app.safar.ble.BleModule
 import app.safar.data.DataModule
 import app.safar.phone.PhoneModule
+import app.safar.core.AppContainer
 import app.safar.service.DocumentReminders
+import app.safar.service.ServiceReminders
 import app.safar.ui.widget.WidgetUpdater
 
 class SafarApp : Application() {
@@ -19,5 +21,8 @@ class SafarApp : Application() {
         WidgetUpdater.start(this)
         // papers: the daily expiry check (PUC, insurance)
         DocumentReminders.schedule(this)
+        // service: the daily due check, and one when the odometer may have moved
+        ServiceReminders.schedule(this)
+        ServiceReminders.watch(this, AppContainer.appScope)
     }
 }

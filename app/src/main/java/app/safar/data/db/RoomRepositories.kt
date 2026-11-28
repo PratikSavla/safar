@@ -13,6 +13,7 @@ import app.safar.data.ServiceRecord
 import app.safar.data.ServiceRepository
 import app.safar.data.TrackPoint
 import app.safar.data.Trip
+import app.safar.data.TripEnd
 import app.safar.data.TripRepository
 import app.safar.data.TripStop
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +37,13 @@ class RoomTripRepository(private val dao: TripDao) : TripRepository {
     override suspend fun start(trip: Trip): Long = dao.insert(trip.toEntity().copy(id = 0))
     override suspend fun update(trip: Trip) = dao.update(trip.toEntity())
 
+    override suspend fun finish(id: Long, end: TripEnd): Trip? {
+        val rows = with(end) {
+            dao.finish(id, endMillis, distanceKm, topSpeedKmh, avgSpeedKmh, odoStartKm, odoEndKm, fuelBarsStart, fuelBarsEnd)
+        }
+        return if (rows == 0) null else dao.byId(id)?.toModel()
+    }
+
     override suspend fun addPoints(points: List<TrackPoint>) {
         if (points.isNotEmpty()) dao.insertPoints(points.map { it.toEntity() })
     }
@@ -50,15 +58,23 @@ class RoomTripRepository(private val dao: TripDao) : TripRepository {
 
     override suspend fun setNote(id: Long, note: String?) = dao.setNote(id, note)
 
+    override suspend fun renameStop(stopId: Long, label: String?) = dao.setStopLabel(stopId, label)
+
     override suspend fun merge(tripIds: List<Long>, title: String): Long {
         require(tripIds.size >= 2) { "Need at least 2 trips to merge" }
         return dao.mergeTrips(tripIds, title)
     }
 
-    override suspend fun undoMerge(mergedId: Long, originals: List<Trip>, tracks: Map<Long, List<TrackPoint>>) {
+    override suspend fun undoMerge(
+        mergedId: Long,
+        originals: List<Trip>,
+        tracks: Map<Long, List<TrackPoint>>,
+        stops: Map<Long, List<TripStop>>,
+    ) {
         val tripEntities = originals.map { it.toEntity() }
         val trackEntities = tracks.flatMap { (_, pts) -> pts.map { it.toEntity() } }
-        dao.undoMerge(mergedId, tripEntities, trackEntities)
+        val stopEntities = stops.flatMap { (_, rows) -> rows.map { it.toEntity() } }
+        dao.undoMerge(mergedId, tripEntities, trackEntities, stopEntities)
     }
 }
 
@@ -74,7 +90,7 @@ class RoomServiceRepository(private val dao: ServiceItemDao, private val recordD
     }
 
     override suspend fun markDone(id: Long, odoKm: Int, atMillis: Long) = recordDao.markDone(id, odoKm, atMillis)
-    override suspend fun delete(id: Long) = dao.delete(id)
+    override suspend fun delete(id: Long) = recordDao.deleteItemKeepingHistory(id)
 
     override suspend fun logPast(record: ServiceRecord, item: ServiceItem?) =
         recordDao.logPast(record.toEntity().copy(id = 0), item?.toEntity())
@@ -82,7 +98,7 @@ class RoomServiceRepository(private val dao: ServiceItemDao, private val recordD
     override suspend fun updateRecord(record: ServiceRecord, items: List<ServiceItem>) =
         recordDao.editRecord(record.toEntity(), items.map { it.toEntity() })
 
-    override suspend fun deleteRecord(id: Long) = recordDao.delete(id)
+    override suspend fun deleteRecord(id: Long) = recordDao.deleteRecord(id)
 
     /** Inserts [items] in one transaction when there are none yet. Returns true when it seeded. */
     suspend fun seedIfEmpty(items: List<ServiceItem>): Boolean = dao.seedIfEmpty(items.map { it.toEntity().copy(id = 0) })

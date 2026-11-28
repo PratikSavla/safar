@@ -18,6 +18,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.safar.BuildConfig
 import app.safar.core.AppContainer
 import app.safar.service.DocumentReminders
+import app.safar.service.LowFuelNotifier
+import app.safar.service.ServiceReminders
 import app.safar.ui.art.AtlasIcons
 import app.safar.ui.components.LinkRow
 import app.safar.ui.components.ListRow
@@ -86,12 +88,15 @@ fun rememberDataControls(navigator: Navigator): DataControls {
     )
 }
 
-/** Debug log and its files, reminders on screen, missed-call counts: what [app.safar.data.backup.UserData] doesn't hold. */
+/** Debug log and its files, reminders on screen and which were sent, missed-call counts: what [app.safar.data.backup.UserData] doesn't hold. */
 private suspend fun clearOutsideData(app: Context) {
     AppContainer.log.clear()
     AppContainer.alerts.clearMissedCalls()
     AppContainer.alerts.clearMessages()
     DocumentReminders.cancelAll(app)
+    ServiceReminders.cancelAll(app)
+    LowFuelNotifier.cancel(app)
+    ServiceReminders.clearMarks()
     withContext(Dispatchers.IO) {
         File(app.filesDir, "logs").deleteRecursively()
         File(app.cacheDir, "exports").deleteRecursively()

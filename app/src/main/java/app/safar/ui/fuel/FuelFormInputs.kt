@@ -25,7 +25,8 @@ fun fillDay(form: FuelForm, entry: FuelUp?, nowMillis: Long, zone: ZoneId): Long
 
 /**
  * When the fuel-up is saved as filled. No date chosen, or the entry's own day: its saved time (now for a new
- * one). Today: now. An earlier day: noon that day, so it sorts between that day's morning and evening fills.
+ * one). Today: now. An earlier day: noon that day. Noon is only a stand-in: the form orders fills of one day
+ * by odometer ([validationBase]), and mileage sorts by odometer too.
  */
 fun recordMillis(form: FuelForm, entry: FuelUp?, nowMillis: Long, zone: ZoneId): Long {
     val day = form.day ?: return entry?.atMillis ?: nowMillis

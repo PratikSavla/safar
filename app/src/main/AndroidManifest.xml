@@ -33,6 +33,7 @@
     <!-- ACCESS_FINE_LOCATION / ACCESS_COARSE_LOCATION: declared in the BLE block above. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- API 30+ package visibility: Google Maps (bridge, and the Route/Settings install check), WhatsApp. -->
     <queries>
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.whatsapp" />
@@ -43,11 +44,6 @@
         </intent>
     </queries>
     <!-- end phone -->
-
-    <!-- Screens (Route, Settings): see whether Google Maps is installed (API 30+ package visibility). -->
-    <queries>
-        <package android:name="com.google.android.apps.maps" />
-    </queries>
 
     <!-- Backup: rides, fuel, places, settings and the saved bike go to the rider's Android backup (end-to-end
          encrypted only) and to device-to-device transfer; debug logs never do. Lists in res/xml/*_rules.xml. -->

@@ -49,6 +49,14 @@ class SettingsPrefsTest {
     }
 
     @Test
+    fun debugLogReadsAsOffWhileDeveloperModeIsOff() {
+        val prefs = mutablePreferencesOf(SettingsKeys.DEBUG_LOG to true, SettingsKeys.DEVELOPER_MODE to false)
+        assertEquals(false, readSettings(prefs).debugLog)
+        prefs[SettingsKeys.DEVELOPER_MODE] = true
+        assertEquals(true, readSettings(prefs).debugLog)
+    }
+
+    @Test
     fun clearingTankOverrideRemovesKey() {
         val prefs = mutablePreferencesOf()
         writeSettings(prefs, Settings(tankLitres = 9.0))

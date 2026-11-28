@@ -33,26 +33,29 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import app.safar.MainActivity
+import app.safar.ui.shell.OpenTarget
 
 /**
  * The 4x2 home-screen widget in Atlas dress (widget.js): connection, odometer and Trip A, fuel bars and range,
- * and the next turn while Google Maps navigates. A tap opens the app.
+ * and the next turn while Google Maps navigates. A tap opens Today; a tap on the next turn opens Navigate.
  */
 class SafarWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val first = WidgetData.publish()
-        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        val today = MainActivity.openIntent(context, OpenTarget.TODAY)
+        val navigate = MainActivity.openIntent(context, OpenTarget.NAVIGATE)
         provideContent {
             // Read inside the composition: updateAll() on a live session recomposes it without a new provideGlance.
             val snapshot = WidgetData.updates.collectAsState().value ?: first
             GlanceTheme(colors = WidgetColors.theme) {
-                var root = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(22.dp)
+                val root = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(22.dp)
                     .semantics { contentDescription = snapshot.description }
-                if (open != null) root = root.clickable(actionStartActivity(open))
+                    .clickable(actionStartActivity(today))
                 Column(root.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Head(snapshot)
                     Body(snapshot, GlanceModifier.defaultWeight())
-                    Foot(snapshot)
+                    Foot(snapshot, GlanceModifier.clickable(actionStartActivity(navigate)))
                 }
             }
         }
@@ -119,10 +122,12 @@ private fun BarsGauge(bars: Int, max: Int) {
 }
 
 @Composable
-private fun Foot(s: WidgetSnapshot) {
+private fun Foot(s: WidgetSnapshot, onTurn: GlanceModifier) {
     Box(GlanceModifier.fillMaxWidth().height(1.dp).background(WidgetColors.rule2)) {}
-    Row(GlanceModifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        val turn = s.turn
+    val turn = s.turn
+    // Only the next-turn line has its own target; the footer text falls through to the widget's (Today).
+    val row = if (turn == null) GlanceModifier else onTurn
+    Row(row.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (turn == null) {
             Text(s.footer, style = mono(WidgetColors.ink3), maxLines = 1)
         } else {

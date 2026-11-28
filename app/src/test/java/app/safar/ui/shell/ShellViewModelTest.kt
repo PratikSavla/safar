@@ -78,10 +78,54 @@ class ShellViewModelTest {
     }
 
     @Test
+    fun aNotificationDuringOnboardingWaitsUntilPairingIsDone() = runTest(dispatcher) {
+        val vm = shell()
+        advanceTimeBy(800)
+        runCurrent()
+        vm.open(Route.Fuel)
+        runCurrent()
+        assertEquals(listOf(Route.Onboarding), vm.routes())
+
+        settings.settings.value = Settings(onboarded = true)
+        vm.resetTo(Route.Pair)
+        runCurrent()
+        assertEquals(listOf(Route.Pair), vm.routes())
+
+        vm.resetTo(Route.Home)
+        runCurrent()
+        assertEquals(listOf(Route.Home, Route.Fuel), vm.routes())
+    }
+
+    @Test
+    fun aNotificationOpensItsPageOnTopOfTheCurrentOne() = runTest(dispatcher) {
+        settings.settings.value = Settings(onboarded = true)
+        val vm = shell(SavedStateHandle(mapOf("shell.stack" to arrayListOf("home", "trips"))))
+        vm.open(Route.Service)
+        runCurrent()
+        assertEquals(listOf(Route.Home, Route.Trips, Route.Service), vm.routes())
+    }
+
+    @Test
     fun restoredStackSkipsTheStartDecision() = runTest(dispatcher) {
         val vm = shell(SavedStateHandle(mapOf("shell.stack" to arrayListOf("home", "fuel"))))
         advanceUntilIdle()
         assertEquals(listOf(Route.Home, Route.Fuel), vm.routes())
+    }
+
+    @Test
+    fun restoredDevPagesAreDroppedWhenDeveloperModeIsOff() = runTest(dispatcher) {
+        settings.settings.value = Settings(onboarded = true, developerMode = false)
+        val vm = shell(SavedStateHandle(mapOf("shell.stack" to arrayListOf("home", "bike", "log", "icontest"))))
+        advanceUntilIdle()
+        assertEquals(listOf(Route.Home, Route.Bike), vm.routes())
+    }
+
+    @Test
+    fun restoredDevPagesStayWhenDeveloperModeIsOn() = runTest(dispatcher) {
+        settings.settings.value = Settings(onboarded = true, developerMode = true)
+        val vm = shell(SavedStateHandle(mapOf("shell.stack" to arrayListOf("home", "log"))))
+        advanceUntilIdle()
+        assertEquals(listOf(Route.Home, Route.Log), vm.routes())
     }
 
     @Test
@@ -140,6 +184,8 @@ class ShellViewModelTest {
         ride.state.value = RideState(speedKmh = 30f, moving = true)
         runCurrent()
         vm.openShared("Main Rd")
+        runCurrent()
+        assertEquals(Route.Place(sharedText = "Main Rd"), vm.routes().last())
         assertFalse(vm.autoRide.value)
     }
 

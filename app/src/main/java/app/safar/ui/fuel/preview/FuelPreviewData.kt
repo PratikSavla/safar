@@ -35,7 +35,7 @@ object FuelPreviewData {
         FuelUp(6, NOW - 2 * DAY, 12164, 6.7, 712.0, true, OdoSource.BIKE, 1),
     )
 
-    val cluster = ClusterReading(0, 12_301, 84.6, 462.3, 2, 'N', 0x4E, 29, NOW - 3_000)
+    val cluster = ClusterReading(0, 12_301, 84.6, 462.3, 2, 29, NOW - 3_000)
 
     val bike = BikeState(link = LinkState.Connected, saved = SavedBike("SBM01A1B2C3D", "00:11:22:33:44:55", model), cluster = cluster)
 

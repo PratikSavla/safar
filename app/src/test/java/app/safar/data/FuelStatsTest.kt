@@ -18,7 +18,6 @@ class FuelStatsTest {
     @Test
     fun segmentsMatchJs() {
         val segs = mileageSegments(FUEL_UPS)
-        assertEquals(listOf(10880 to 11262, 11262 to 11610, 11610 to 11952, 11952 to 12164), segs.map { it.fromOdo to it.toOdo })
         assertEquals(listOf(382, 348, 342, 212), segs.map { it.km })
         assertEquals(listOf(11.4, 10.6, 10.4, 6.7), segs.map { it.litres })
         assertEquals(listOf(33.5, 32.8, 32.9, 31.6), segs.map { it.kmpl })

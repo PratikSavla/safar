@@ -43,6 +43,9 @@ internal class LinkRunner(
      */
     private val skipDeviceInfo: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
 
+    /** What the cluster shows across links (the last navigation sent). */
+    private val memory = ClusterMemory()
+
     private val errors = CoroutineExceptionHandler { _, e ->
         Log.e(TAG, "Uncaught error in a bike connection coroutine", e)
         log.event("Connection error", mapOf("error" to (e.message ?: e.javaClass.simpleName)), error = true)
@@ -95,7 +98,7 @@ internal class LinkRunner(
         scope.launch { queue.run() }
         scope.coroutineContext.job.invokeOnCompletion { queue.close() }
         val config = SessionConfig(checksumModeFor(name), BikeCatalog.forBleName(name), target.firstConnection)
-        val session = BikeSession(scope, config, inputs, { queue.offer(it) }, log, now, onReading = listener::onReading)
+        val session = BikeSession(scope, config, inputs, { queue.offer(it) }, log, now, memory = memory, onReading = listener::onReading)
         scope.launch { for (frame in client.notifications) session.onRx(frame) }
         session.start()
         log.event("Session started", mapOf("bike" to name, "riderFrame" to if (target.firstConnection) "F" else "R"))

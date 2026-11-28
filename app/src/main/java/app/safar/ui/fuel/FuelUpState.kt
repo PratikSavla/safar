@@ -43,7 +43,7 @@ fun fuelUpUiState(
     nowMillis: Long,
     zone: ZoneId = ZoneId.systemDefault(),
 ): FuelUpUiState {
-    val v = validate(form, fuelUps, entry, tank, recordMillis(form, entry, nowMillis, zone))
+    val v = validate(form, fuelUps, entry, tank, recordMillis(form, entry, nowMillis, zone), zone)
     return FuelUpUiState(
         loading = false,
         missing = missing,

@@ -136,11 +136,12 @@ class DocumentViewModel(
         val old = original
         launchLogged(TAG, "save of paper ${old?.id ?: "new"}", { base.update { it.copy(saving = false) }; notices.post("Couldn’t save the paper. Try again.") }) {
             val stage = if (old != null && old.expiryEpochDay == f.expiry) old.remindedStage else reminderStage(today(), f.expiry)
-            val doc = BikeDocument(
-                id = old?.id ?: 0, title = title, kind = f.kind, fileName = file.fileName, mimeType = file.mimeType,
-                sizeBytes = file.sizeBytes, addedMillis = old?.addedMillis ?: now(), expiryEpochDay = f.expiry, note = note,
-                remindedStage = stage,
-            )
+            // Edits copy the stored row, so fields the form doesn't show (the bill's service link) survive.
+            val doc = (old ?: BikeDocument(title = title, kind = f.kind, fileName = "", mimeType = "", sizeBytes = 0, addedMillis = now()))
+                .copy(
+                    title = title, kind = f.kind, fileName = file.fileName, mimeType = file.mimeType, sizeBytes = file.sizeBytes,
+                    expiryEpochDay = f.expiry, note = note, remindedStage = stage,
+                )
             if (old == null) repo.add(doc) else repo.update(doc)
             base.update { it.copy(file = file.copy(pending = false)) }
             if (old != null && old.fileName != file.fileName) withContext(io) { files.delete(old.fileName) }

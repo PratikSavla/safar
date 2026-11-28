@@ -13,11 +13,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.safar.phone.PhoneAccess
 
 private const val TAG = "SafarAccess"
 
 /** What Safar may use on this phone. Re-read every time a screen resumes (the rider may come back from Settings). */
-data class AccessStatus(val notificationAccess: Boolean = false, val mapsInstalled: Boolean = false)
+data class AccessStatus(
+    val notificationAccess: Boolean = false,
+    val mapsInstalled: Boolean = false,
+    /** WhatsApp or WhatsApp Business; true until checked, so the switches do not flash disabled. */
+    val whatsAppInstalled: Boolean = true,
+)
 
 /**
  * Notification access and Google Maps checks plus the hand-offs to Android Settings and Maps.
@@ -26,7 +32,8 @@ data class AccessStatus(val notificationAccess: Boolean = false, val mapsInstall
 object SystemAccess {
     const val MAPS_PACKAGE = "com.google.android.apps.maps"
 
-    fun status(context: Context): AccessStatus = AccessStatus(notificationAccess(context), mapsInstalled(context))
+    fun status(context: Context): AccessStatus =
+        AccessStatus(notificationAccess(context), mapsInstalled(context), PhoneAccess.isWhatsAppInstalled(context))
 
     fun notificationAccess(context: Context): Boolean =
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)

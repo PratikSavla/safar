@@ -73,11 +73,22 @@ sealed interface TripDecision {
     data object End : TripDecision
 }
 
+/** What still holds back an automatic start after the rider ended a ride by hand. */
+private enum class ManualHold {
+    NONE,
+    /** Just ended: nothing starts a trip on its own, not a reconnect nor movement. */
+    STOPPED,
+    /** Stationary for the idle time since: the next ride starts on movement, not on the link alone. */
+    AWAIT_MOVEMENT,
+}
+
 /**
  * When to start and end a trip. Start: the bike connects, or the phone moves above 10 km/h for 20 s.
  * End: a bike trip ends when the rider disconnects, or the link stays lost for [disconnectGraceMs] (a short
  * drop-out does not split the ride). A trip that never saw the bike ends after [idleEndMs] without movement.
- * Tracks its own recording state; call [evaluate] on each tick and act on the decision. Not thread-safe.
+ * A ride ended by hand ([stop]) stays ended until the rider disconnects the bike, or the phone has stood still
+ * for [idleEndMs] and then moves again. Tracks its own recording state; call [evaluate] on each tick and act on
+ * the decision. Not thread-safe.
  */
 class TripRules(
     private val startMovingMs: Long = 20_000L,
@@ -88,32 +99,39 @@ class TripRules(
     private var lastMovingAt: Long? = null
     private var lostSince: Long? = null
     private var bikeSeen = false
-    private var manualStopped = false
+    private var hold = ManualHold.NONE
+    private var stoppedAt = 0L
 
     var recording: Boolean = false
         private set
 
-    fun stop() {
+    /** The rider ended the ride at [nowMillis]. */
+    fun stop(nowMillis: Long = System.currentTimeMillis()) {
         recording = false
         bikeSeen = false
         lostSince = null
         fastSince = null
-        manualStopped = true
+        hold = ManualHold.STOPPED
+        stoppedAt = nowMillis
     }
 
-    fun forceStart(viaBike: Boolean): TripDecision.Start {
-        manualStopped = false
+    /**
+     * The rider started a ride by hand at [nowMillis]. The usual end rules apply from here: with the bike it ends
+     * on disconnect, without it after [idleEndMs] without movement.
+     */
+    fun forceStart(viaBike: Boolean, nowMillis: Long = System.currentTimeMillis()): TripDecision.Start {
+        hold = ManualHold.NONE
         recording = true
         bikeSeen = viaBike
         lostSince = null
-        lastMovingAt = System.currentTimeMillis()
+        lastMovingAt = nowMillis
         fastSince = null
         return TripDecision.Start(viaBike)
     }
 
     fun evaluate(nowMillis: Long, link: BikeLink, speedKmh: Float?): TripDecision {
         trackSpeed(nowMillis, speedKmh)
-        if (link != BikeLink.CONNECTED) manualStopped = false
+        updateHold(nowMillis, link)
         if (!recording) return startDecision(nowMillis, link, speedKmh)
         if (link == BikeLink.CONNECTED) {
             bikeSeen = true
@@ -135,12 +153,23 @@ class TripRules(
         if (kmh >= MOVING_STOP_KMH) lastMovingAt = nowMillis
     }
 
+    /** A disconnect clears the hold; standing still for [idleEndMs] after the stop lets movement start a ride. */
+    private fun updateHold(nowMillis: Long, link: BikeLink) {
+        if (link == BikeLink.OFF) {
+            hold = ManualHold.NONE
+            return
+        }
+        val stillSince = maxOf(stoppedAt, lastMovingAt ?: stoppedAt)
+        if (hold == ManualHold.STOPPED && nowMillis - stillSince >= idleEndMs) hold = ManualHold.AWAIT_MOVEMENT
+    }
+
     private fun startDecision(nowMillis: Long, link: BikeLink, speedKmh: Float?): TripDecision {
-        val viaBike = link == BikeLink.CONNECTED && !manualStopped
+        if (hold == ManualHold.STOPPED) return TripDecision.None
+        val viaBike = link == BikeLink.CONNECTED && hold == ManualHold.NONE
         val viaMovement = fastSince?.let { nowMillis - it >= startMovingMs } == true
-        val viaResume = manualStopped && link == BikeLink.CONNECTED && (speedKmh ?: 0f) > MOVING_START_KMH
+        val viaResume = hold == ManualHold.AWAIT_MOVEMENT && link == BikeLink.CONNECTED && (speedKmh ?: 0f) > MOVING_START_KMH
         if (!viaBike && !viaMovement && !viaResume) return TripDecision.None
-        manualStopped = false
+        hold = ManualHold.NONE
         recording = true
         bikeSeen = link == BikeLink.CONNECTED
         lostSince = null

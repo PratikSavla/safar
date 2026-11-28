@@ -6,6 +6,7 @@ import android.content.res.Resources
 import android.graphics.Canvas
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.graphics.createBitmap
 import app.safar.protocol.GOOGLE_MAPS_PACKAGE
 import app.safar.protocol.MANEUVER_ANCHOR_DRAWABLE
@@ -14,6 +15,7 @@ import app.safar.protocol.ManeuverMatch
 import app.safar.protocol.ManeuverRef
 import app.safar.protocol.alphaOf
 import app.safar.protocol.bestManeuver
+import kotlinx.coroutines.CoroutineScope
 
 /** Entry bits of a resource id; the rest is package and type. */
 private const val RESOURCE_ENTRY_MASK = 0xFFFF
@@ -21,46 +23,42 @@ private const val RESOURCE_ENTRY_MASK = 0xFFFF
 /**
  * Google Maps' own turn icons (docs 11.4). Maps draws the notification's large icon from its `maneuver_*`
  * drawables, so this class loads them from the installed Maps, renders each at the live icon's size and
- * matches the live bitmap against them ([bestManeuver]). References are cached per size and per Maps
- * version (`lastUpdateTime`), so an updated Maps is re-read. Thread-safe; the first match at a new size
- * renders 64 small vector drawables (a few milliseconds).
+ * matches the live bitmap against them ([bestManeuver]). Loading runs in the background ([ManeuverRefCache]):
+ * the drawable ids once per Maps version code, the references once per size. Thread-safe; [match] never
+ * blocks the notification thread.
  */
-class MapsManeuverIcons(context: Context, private val log: PhoneEventLog) {
+class MapsManeuverIcons(context: Context, private val log: PhoneEventLog, scope: CoroutineScope) : ManeuverSource {
     private val app = context.applicationContext
-    private val lock = Any()
-    private var cacheVersion = -1L
-    private val cache = HashMap<Long, List<ManeuverRef>>()
+    private val cache = ManeuverRefCache(this, scope, log)
 
-    /** Closest Maps drawable to the [argb] icon of [width] x [height], or null when Maps cannot be read. */
+    /**
+     * Closest Maps drawable to the [argb] icon of [width] x [height]; null when Maps cannot be read or its icons
+     * at this size are still loading (the turn then comes from the instruction text).
+     */
     fun match(argb: IntArray, width: Int, height: Int): ManeuverMatch? =
-        bestManeuver(alphaOf(argb), refsFor(width, height))
+        cache.refsOrNull(width, height)?.let { bestManeuver(alphaOf(argb), it) }
 
-    private fun refsFor(width: Int, height: Int): List<ManeuverRef> = synchronized(lock) {
-        val version = mapsVersion() ?: return emptyList()
-        if (version != cacheVersion) {
-            cache.clear()
-            cacheVersion = version
-        }
-        val key = (width.toLong() shl 32) or height.toLong()
-        cache.getOrPut(key) { render(width, height) }
-    }
+    /** Starts reading Maps' drawables before the first turn arrives. */
+    fun prewarm() = cache.prewarm()
 
-    private fun mapsVersion(): Long? = try {
-        app.packageManager.getPackageInfo(GOOGLE_MAPS_PACKAGE, 0).lastUpdateTime
+    override fun version(): Long? = try {
+        PackageInfoCompat.getLongVersionCode(app.packageManager.getPackageInfo(GOOGLE_MAPS_PACKAGE, 0))
     } catch (e: PackageManager.NameNotFoundException) {
         Log.w(TAG, "Google Maps is not installed; turn icons fall back to the instruction text", e)
         null
     }
 
-    private fun render(width: Int, height: Int): List<ManeuverRef> {
+    private fun mapsResources(): Resources? = try {
+        app.packageManager.getResourcesForApplication(GOOGLE_MAPS_PACKAGE)
+    } catch (e: PackageManager.NameNotFoundException) {
+        Log.w(TAG, "Google Maps resources not readable; turn icons fall back to the instruction text", e)
+        null
+    }
+
+    override fun render(ids: List<Pair<String, Int>>, width: Int, height: Int): List<ManeuverRef> {
         val started = SystemClock.elapsedRealtime()
-        val res = try {
-            app.packageManager.getResourcesForApplication(GOOGLE_MAPS_PACKAGE)
-        } catch (e: PackageManager.NameNotFoundException) {
-            Log.w(TAG, "Google Maps resources not readable; turn icons fall back to the instruction text", e)
-            return emptyList()
-        }
-        val refs = maneuverIds(res).mapNotNull { (name, id) -> renderOne(res, name, id, width, height) }
+        val res = mapsResources() ?: return emptyList()
+        val refs = ids.mapNotNull { (name, id) -> renderOne(res, name, id, width, height) }
         val millis = SystemClock.elapsedRealtime() - started
         log.info("maps.icons.rendered", mapOf("count" to refs.size.toString(), "size" to "${width}x$height", "ms" to millis.toString()))
         if (refs.isEmpty()) log.error("maps.icons.none", mapOf("size" to "${width}x$height"))
@@ -68,6 +66,15 @@ class MapsManeuverIcons(context: Context, private val log: PhoneEventLog) {
     }
 
     /** Every drawable named maneuver_*, found by walking the drawable type of [MANEUVER_ANCHOR_DRAWABLE]. */
+    override fun ids(): List<Pair<String, Int>> {
+        val started = SystemClock.elapsedRealtime()
+        val res = mapsResources() ?: return emptyList()
+        val found = maneuverIds(res)
+        val millis = SystemClock.elapsedRealtime() - started
+        log.info("maps.icons.found", mapOf("count" to found.size.toString(), "ms" to millis.toString()))
+        return found
+    }
+
     private fun maneuverIds(res: Resources): List<Pair<String, Int>> {
         val anchor = res.getIdentifier(MANEUVER_ANCHOR_DRAWABLE, "drawable", GOOGLE_MAPS_PACKAGE)
         if (anchor == 0) {

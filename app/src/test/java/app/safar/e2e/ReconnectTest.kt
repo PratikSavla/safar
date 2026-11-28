@@ -22,8 +22,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * MTU handling, link drops and the reconnect back-off, which never gives up (like the original app), against
- * the simulated bike (docs 2.2, 2.4, 2.5, 12.4 R3).
+ * MTU handling, link drops and the reconnect back-off, which gives up after
+ * [ConnectTiming.MAX_RECONNECTS] failed tries, against the simulated bike (docs 2.2, 2.4, 2.5, 12.4 R3).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReconnectTest {
@@ -69,7 +69,7 @@ class ReconnectTest {
     }
 
     @Test
-    fun dropBacksOffTwoFiveThenEveryTenSecondsWithSearchesAndNeverGivesUp() = runTest {
+    fun dropBacksOffTwoFiveThenEveryTenSecondsWithSearchesThenGivesUpAfterTenTries() = runTest {
         val rig = connectedRig()
         val dropAt = rig.time
         rig.bike.powerOff()
@@ -105,20 +105,26 @@ class ReconnectTest {
         assertEquals(listOf(0L) + expectedRequests, rig.bike.connectRequests)
         assertEquals(3, rig.radio.findScanner.starts)
 
-        // Ten more minutes: still trying every 10 s, never giving up, like the original app's service timer.
-        val before = rig.bike.connectRequests.size
-        rig.advance(600_000)
-        assertTrue(rig.link is LinkState.Reconnecting || rig.link is LinkState.Connecting, "still reconnecting")
-        assertTrue(rig.bike.connectRequests.size - before >= 15, "${rig.bike.connectRequests.size - before} connects")
-        assertEquals(emptyList(), rig.recording.named("Reconnect gave up"))
-        assertEquals(true, rig.manager.serviceWanted.value, "the service keeps running")
+        // Reconnects 7..10 fail too; then Safar stops, says so and lets the service go.
+        rig.advance(300_000)
+        assertEquals(LinkState.Idle, rig.link)
+        assertEquals(true, rig.manager.state.value.reconnectGaveUp, "the rider is told it gave up")
+        assertEquals(1 + ConnectTiming.MAX_RECONNECTS, rig.bike.connectRequests.size, "first connect + 10 reconnects")
+        assertEquals(BIKE_ADDRESS, rig.recording.named("Reconnect gave up").single().detail["address"])
+        assertEquals(false, rig.manager.serviceWanted.value, "the service stops")
         assertTrue(rig.radio.opened.all { it == BIKE_ADDRESS }, "direct connect to the saved address")
         assertEquals(0, rig.radio.scanner.starts, "the rider's scan is not used")
+        assertTrue(rig.radio.findScanner.filters.all { it == MOTO_NAME }, "searches filter by the bike's name")
         assertEquals(emptyList(), rig.txAfter(dropAt), "no write attempted while the link is down")
+        val requests = rig.bike.connectRequests.size
+        rig.advance(600_000)
+        assertEquals(requests, rig.bike.connectRequests.size, "no connect after giving up")
 
         rig.bike.powerOn()
+        rig.manager.connect(BIKE_ADDRESS)
         rig.awaitConnected(limitMs = 60_000)
-        assertEquals(LinkState.Connected, rig.link, "the bike is back after 13 minutes")
+        assertEquals(LinkState.Connected, rig.link, "the rider's Connect gets the bike back")
+        assertEquals(false, rig.manager.state.value.reconnectGaveUp)
     }
 
     @Test

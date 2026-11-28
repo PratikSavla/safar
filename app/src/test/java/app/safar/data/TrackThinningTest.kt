@@ -38,6 +38,7 @@ class TrackThinningTest {
         val set = mutableSetOf<String>()
         override suspend fun isSet(name: String) = name in set
         override suspend fun set(name: String) { set += name }
+        override suspend fun clear(name: String) { set -= name }
     }
 
     private fun trip(id: Long, ended: Boolean) = Trip(

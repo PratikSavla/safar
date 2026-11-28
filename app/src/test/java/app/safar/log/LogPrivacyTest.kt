@@ -1,5 +1,7 @@
 package app.safar.log
 
+import app.safar.phone.MapsFields
+import app.safar.phone.toLogDetail
 import app.safar.protocol.CallStatus
 import app.safar.protocol.ChecksumMode
 import app.safar.protocol.LogDirection
@@ -116,5 +118,19 @@ class LogPrivacyTest {
         assertEquals(JsonPrimitive("****"), detail["serial"])
         assertEquals(JsonPrimitive(65), detail["mtu"])
         assertEquals(JsonPrimitive("Main Rd"), detail["road"])
+    }
+
+    @Test
+    fun mapsTurnTextsAndLabelsAreMaskedLikeNames() {
+        val fields = MapsFields(title = "200 m", text = "Turn left onto Main Rd", subText = "NH 48", progress = 3, progressMax = 10)
+        val turn = LogEntry.Event(at, "maps.notification", logDetail(*fields.toLogDetail(null, 4).toList().toTypedArray()))
+        val detail = assertNotNull((LogPrivacy.maskEntry(turn) as LogEntry.Event).detail)
+        assertEquals(JsonPrimitive("*** *"), detail["title"])
+        assertEquals(JsonPrimitive("**** **** **** **** **"), detail["text"])
+        assertEquals(JsonPrimitive("** **"), detail["subText"])
+        assertEquals(JsonPrimitive("3"), detail["progress"])
+        assertEquals(JsonPrimitive("4"), detail["iconCode"])
+        assertEquals("**** **", LogPrivacy.maskDetail("label", "Main Rd"))
+        assertEquals("**** ****", LogPrivacy.maskDetail("instruction", "Keep left"))
     }
 }

@@ -3,6 +3,7 @@ package app.safar.ui.copy
 import app.safar.core.BikeCatalog
 import app.safar.core.BikeState
 import app.safar.core.LinkState
+import app.safar.protocol.ConnectTiming
 import kotlin.math.ceil
 
 /**
@@ -28,8 +29,15 @@ object LinkCopy {
         LinkState.Idle -> if (hasSavedBike) "Not connected" else "Not set up yet"
     }
 
+    /** Headline once reconnects stopped after [ConnectTiming.MAX_RECONNECTS] failed tries. */
+    const val GAVE_UP_HEADLINE = "Couldn’t find your bike"
+
+    /** True when the link is Idle because reconnects to the saved bike gave up. */
+    fun gaveUp(bike: BikeState): Boolean = bike.reconnectGaveUp && bike.link == LinkState.Idle && bike.saved != null
+
     /** [headline] for a whole [BikeState]. */
-    fun headline(bike: BikeState): String = headline(bike.link, modelName(bike), bike.saved != null)
+    fun headline(bike: BikeState): String =
+        if (gaveUp(bike)) GAVE_UP_HEADLINE else headline(bike.link, modelName(bike), bike.saved != null)
 
     /** One calm sentence under the headline: what is happening, or what the rider can do. */
     fun detail(link: LinkState, modelName: String?, hasSavedBike: Boolean): String = when (link) {
@@ -42,7 +50,11 @@ object LinkCopy {
     }
 
     /** [detail] for a whole [BikeState]. */
-    fun detail(bike: BikeState): String = detail(bike.link, modelName(bike), bike.saved != null)
+    fun detail(bike: BikeState): String = if (gaveUp(bike)) {
+        "Stopped trying after ${ConnectTiming.MAX_RECONNECTS} tries. Turn the ignition on, then tap Connect."
+    } else {
+        detail(bike.link, modelName(bike), bike.saved != null)
+    }
 
     /**
      * The ongoing notification's title: the [headline], with the bike named while connected ("Connected to your

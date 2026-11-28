@@ -53,20 +53,43 @@ fun initialForm(entry: FuelUp?, sugg: OdoSuggestion): FuelForm {
     return FuelForm(odo = sugg.value?.toString().orEmpty(), editOdo = sugg.source != OdoSuggestionSource.BIKE)
 }
 
-/** Fuel-ups logged at or before [atMillis], without the entry being edited. */
-fun validationBase(fuelUps: List<FuelUp>, entry: FuelUp?, atMillis: Long = entry?.atMillis ?: Long.MAX_VALUE): List<FuelUp> =
-    fuelUps.filter { it.id != entry?.id && it.atMillis <= atMillis }
+/**
+ * Fuel-ups logged before the entry, without the entry being edited: at or before [atMillis], except that fills
+ * on the same day are ordered by odometer when [odo] is known. A back-dated fill is saved at noon, so its time
+ * says nothing about the morning or evening fill of that day.
+ */
+fun validationBase(
+    fuelUps: List<FuelUp>,
+    entry: FuelUp?,
+    atMillis: Long = entry?.atMillis ?: Long.MAX_VALUE,
+    odo: Int? = null,
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<FuelUp> = fuelUps.filter { it.id != entry?.id && filledBefore(it, atMillis, odo, zone) }
 
-/** Fuel-ups logged after [atMillis], without the entry being edited: the new odometer may not pass theirs. */
-fun laterFuelUps(fuelUps: List<FuelUp>, entry: FuelUp?, atMillis: Long): List<FuelUp> =
-    fuelUps.filter { it.id != entry?.id && it.atMillis > atMillis }
+/** Fuel-ups logged after the entry (see [validationBase]), without the entry being edited: the new odometer may not pass theirs. */
+fun laterFuelUps(fuelUps: List<FuelUp>, entry: FuelUp?, atMillis: Long, odo: Int? = null, zone: ZoneId = ZoneId.systemDefault()): List<FuelUp> =
+    fuelUps.filter { it.id != entry?.id && !filledBefore(it, atMillis, odo, zone) }
+
+private fun filledBefore(other: FuelUp, atMillis: Long, odo: Int?, zone: ZoneId): Boolean {
+    val sameDay = odo != null && atMillis != Long.MAX_VALUE && localDay(other.atMillis, zone) == localDay(atMillis, zone)
+    return if (sameDay && odo != null) other.odometerKm <= odo else other.atMillis <= atMillis
+}
 
 /** [atMillis] is when the entry will be saved as filled ([recordMillis]); by default the entry's own time, or after every fuel-up. */
-fun validate(form: FuelForm, fuelUps: List<FuelUp>, entry: FuelUp?, tank: Double, atMillis: Long = entry?.atMillis ?: Long.MAX_VALUE): FuelUpValidation =
-    validateFuelUp(
-        parseOdo(form.odo), formLitres(form), parseDecimal(form.total),
-        validationBase(fuelUps, entry, atMillis), tank, laterFuelUps(fuelUps, entry, atMillis),
+fun validate(
+    form: FuelForm,
+    fuelUps: List<FuelUp>,
+    entry: FuelUp?,
+    tank: Double,
+    atMillis: Long = entry?.atMillis ?: Long.MAX_VALUE,
+    zone: ZoneId = ZoneId.systemDefault(),
+): FuelUpValidation {
+    val odo = parseOdo(form.odo)
+    return validateFuelUp(
+        odo, formLitres(form), parseDecimal(form.total),
+        validationBase(fuelUps, entry, atMillis, odo, zone), tank, laterFuelUps(fuelUps, entry, atMillis, odo, zone),
     )
+}
 
 /** Errors only once the field has text (no red on an empty form); warnings always. */
 fun fieldMessages(form: FuelForm, v: FuelUpValidation): Map<FuelField, FieldMessage> {
@@ -82,8 +105,11 @@ fun fieldMessages(form: FuelForm, v: FuelUpValidation): Map<FuelField, FieldMess
     }.toMap()
 }
 
-/** Where the saved odometer came from (fuel-form.js `odoSource`). */
-fun odoSourceFor(form: FuelForm, entry: FuelUp?, sugg: OdoSuggestion): OdoSource {
+/**
+ * Where the saved odometer came from (fuel-form.js `odoSource`). A new fill on an earlier day ([backDated]) has
+ * a typed odometer: the bike's reading is today's, so it is never a correction of it.
+ */
+fun odoSourceFor(form: FuelForm, entry: FuelUp?, sugg: OdoSuggestion, backDated: Boolean = false): OdoSource {
     val odo = parseOdo(form.odo)
     if (entry != null) {
         return when {
@@ -92,7 +118,7 @@ fun odoSourceFor(form: FuelForm, entry: FuelUp?, sugg: OdoSuggestion): OdoSource
             else -> OdoSource.EDITED
         }
     }
-    if (sugg.value == null) return OdoSource.MANUAL
+    if (sugg.value == null || backDated) return OdoSource.MANUAL
     return if (odo == sugg.value) OdoSource.BIKE else OdoSource.EDITED
 }
 
@@ -155,8 +181,8 @@ fun toFuelUp(
     val odo = parseOdo(form.odo) ?: return null
     val litres = formLitres(form) ?: return null
     val total = parseDecimal(form.total) ?: return null
-    val source = odoSourceFor(form, entry, sugg)
     val at = recordMillis(form, entry, nowMillis, zone)
+    val source = odoSourceFor(form, entry, sugg, backDated = fillDay(form, entry, nowMillis, zone) < localDay(nowMillis, zone))
     return entry?.copy(atMillis = at, odometerKm = odo, litres = litres, totalPaid = total, full = form.full, odoSource = source)
         ?: FuelUp(
             atMillis = at, odometerKm = odo, litres = litres, totalPaid = total, full = form.full, odoSource = source,

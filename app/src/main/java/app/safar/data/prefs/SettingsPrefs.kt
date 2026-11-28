@@ -38,8 +38,12 @@ internal object SettingsKeys {
 
 private val DEFAULTS = Settings()
 
-/** Reads [Settings] from [prefs]; a missing key, or an unknown theme name, takes the default. */
+/**
+ * Reads [Settings] from [prefs]; a missing key, or an unknown theme name, takes the default. The debug log only
+ * counts as on while Developer mode is on, so an older install with the log on and Developer mode off stops logging.
+ */
 internal fun readSettings(prefs: Preferences): Settings = with(SettingsKeys) {
+    val developer = prefs[DEVELOPER_MODE] ?: DEFAULTS.developerMode
     Settings(
         onboarded = prefs[ONBOARDED] ?: DEFAULTS.onboarded,
         riderName = prefs[RIDER_NAME] ?: DEFAULTS.riderName,
@@ -48,7 +52,7 @@ internal fun readSettings(prefs: Preferences): Settings = with(SettingsKeys) {
         alertCalls = prefs[ALERT_CALLS] ?: DEFAULTS.alertCalls,
         alertWhatsAppCalls = prefs[ALERT_WA_CALLS] ?: DEFAULTS.alertWhatsAppCalls,
         alertWhatsAppMessages = prefs[ALERT_WA_MESSAGES] ?: DEFAULTS.alertWhatsAppMessages,
-        debugLog = prefs[DEBUG_LOG] ?: DEFAULTS.debugLog,
+        debugLog = (prefs[DEBUG_LOG] ?: DEFAULTS.debugLog) && developer,
         hideNames = prefs[HIDE_NAMES] ?: DEFAULTS.hideNames,
         theme = ThemeMode.entries.firstOrNull { it.name == prefs[THEME] } ?: DEFAULTS.theme,
         keepScreenOn = prefs[KEEP_SCREEN_ON] ?: DEFAULTS.keepScreenOn,
@@ -58,7 +62,7 @@ internal fun readSettings(prefs: Preferences): Settings = with(SettingsKeys) {
         documentReminders = prefs[DOCUMENT_REMINDERS] ?: DEFAULTS.documentReminders,
         tankLitres = prefs[TANK_LITRES] ?: DEFAULTS.tankLitres,
         currencySymbol = prefs[CURRENCY] ?: DEFAULTS.currencySymbol,
-        developerMode = prefs[DEVELOPER_MODE] ?: DEFAULTS.developerMode,
+        developerMode = developer,
         dismissedPermissions = prefs[DISMISSED_PERMISSIONS] ?: DEFAULTS.dismissedPermissions,
         bikeStyle = BikeStyle.entries.firstOrNull { it.name == prefs[BIKE_STYLE] },
         bikePhoto = prefs[BIKE_PHOTO],

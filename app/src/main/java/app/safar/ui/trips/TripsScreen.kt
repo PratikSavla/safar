@@ -1,10 +1,14 @@
 package app.safar.ui.trips
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -20,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.safar.core.AppContainer
@@ -30,11 +35,13 @@ import app.safar.ui.components.EmptyState
 import app.safar.ui.components.Gap
 import app.safar.ui.components.Kicker
 import app.safar.ui.components.Masthead
+import app.safar.ui.components.SecondaryButton
 import app.safar.ui.components.SectionHeader
 import app.safar.ui.components.TabBarClearance
 import app.safar.ui.components.TextAction
 import app.safar.ui.components.TopoTransform
 import app.safar.ui.components.rememberToastState
+import app.safar.ui.art.AtlasIcons
 import app.safar.ui.nav.Navigator
 import app.safar.ui.nav.Route
 import app.safar.ui.theme.SafarTheme
@@ -46,9 +53,14 @@ private const val PAGE = 30
 /** Journal tab: rides as postcards with their ink tracks, week and 30-day totals (trips.js). */
 @Composable
 fun TripsScreen(navigator: Navigator, bottomBar: (@Composable () -> Unit)? = null) {
-    val is24h = DateFormat.is24HourFormat(LocalContext.current)
+    val context = LocalContext.current
+    val is24h = DateFormat.is24HourFormat(context)
+    val app = context.applicationContext
     val vm: TripsViewModel = viewModel {
-        TripsViewModel(AppContainer.trips, AppContainer.ride.state, AppContainer.bike.state, is24h = is24h)
+        TripsViewModel(
+            AppContainer.trips, AppContainer.ride.state, AppContainer.bike.state, is24h = is24h,
+            onStartTrip = { AppContainer.ride.startTrip() }, hasLocation = { hasFineLocation(app) },
+        )
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
@@ -65,6 +77,7 @@ fun TripsScreen(navigator: Navigator, bottomBar: (@Composable () -> Unit)? = nul
             onMerge = vm::merge,
             onClearSelect = vm::clearSelection,
             onUndoMerge = vm::undoMerge,
+            onStartTrip = vm::startTrip,
             thumbFor = { id ->
                 val flow = remember(id) { vm.thumb(id) }
                 flow.collectAsStateWithLifecycle(TrackThumb.Empty).value
@@ -74,6 +87,10 @@ fun TripsScreen(navigator: Navigator, bottomBar: (@Composable () -> Unit)? = nul
         AtlasToastHost(toast, bottomPadding = TabBarClearance + 16.dp)
     }
 }
+
+/** The ride tracker records only with precise location (ACCESS_FINE_LOCATION). */
+private fun hasFineLocation(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
 /** Stateless journal page; [thumbFor] loads one postcard's thinned GPS track. */
 @Composable
@@ -86,6 +103,7 @@ fun TripsContent(
     onMerge: () -> Unit = {},
     onClearSelect: () -> Unit = {},
     onUndoMerge: () -> Unit = {},
+    onStartTrip: () -> Unit = {},
     thumbFor: @Composable (Long) -> TrackThumb,
     bottomBar: (@Composable () -> Unit)? = null,
 ) {
@@ -116,7 +134,7 @@ fun TripsContent(
             }
         },
     ) {
-        item(key = "head", contentType = "head") { TripsHead(state, onOpen) }
+        item(key = "head", contentType = "head") { TripsHead(state, onOpen, onStartTrip) }
         itemsIndexed(state.rows.take(shown), key = { _, row -> row.id }, contentType = { _, _ -> "postcard" }) { i, row ->
             Box(Modifier.padding(top = if (i > 0) 14.dp else 0.dp)) {
                 Postcard(
@@ -143,7 +161,7 @@ fun TripsContent(
 }
 
 @Composable
-private fun TripsHead(state: TripsUiState, onOpen: (Long) -> Unit) {
+private fun TripsHead(state: TripsUiState, onOpen: (Long) -> Unit, onStartTrip: () -> Unit) {
     Column {
         Masthead(
             kicker = "Trips · ${state.bikeName ?: "your bike"}",
@@ -152,7 +170,12 @@ private fun TripsHead(state: TripsUiState, onOpen: (Long) -> Unit) {
             titleEm = " already ridden.",
         )
         TotalsRow(state.week, state.month)
-        state.live?.let { LiveEntry(it, Modifier.padding(top = 14.dp), onOpen) }
+        val live = state.live
+        if (live != null) {
+            LiveEntry(live, Modifier.padding(top = 14.dp), onOpen)
+        } else if (!state.loading) {
+            SecondaryButton("Start a ride", onStartTrip, Modifier.fillMaxWidth().padding(top = 14.dp), icon = AtlasIcons.play)
+        }
         SectionHeader("Rides") { Kicker("newest first") }
         if (state.rows.isEmpty() && !state.loading) {
             if (state.live != null) {

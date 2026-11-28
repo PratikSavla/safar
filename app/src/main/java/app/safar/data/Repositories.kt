@@ -5,12 +5,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOf
 
 /** DataStore-backed settings. [settings] is hot and always has a value (defaults until loaded). */
 interface SettingsStore {
     val settings: StateFlow<Settings>
     suspend fun update(transform: (Settings) -> Settings)
+
+    /** The stored settings, read from disk if [settings] may still hold defaults. Stores in memory return [settings]. */
+    suspend fun current(): Settings = settings.value
 }
 
 /** Saved cluster for direct reconnect (docs 2.4). Kept apart from [Settings] because the BLE layer owns it. */
@@ -52,6 +56,29 @@ interface FuelRepository {
     suspend fun delete(id: Long)
 }
 
+/** What ending a trip writes: everything the recorder measured, never the rider's title or note. */
+data class TripEnd(
+    val endMillis: Long,
+    val distanceKm: Double,
+    val topSpeedKmh: Float,
+    val avgSpeedKmh: Float,
+    val odoStartKm: Int?,
+    val odoEndKm: Int?,
+    val fuelBarsStart: Int?,
+    val fuelBarsEnd: Int?,
+)
+
+fun Trip.ended(end: TripEnd) = copy(
+    endMillis = end.endMillis,
+    distanceKm = end.distanceKm,
+    topSpeedKmh = end.topSpeedKmh,
+    avgSpeedKmh = end.avgSpeedKmh,
+    odoStartKm = end.odoStartKm,
+    odoEndKm = end.odoEndKm,
+    fuelBarsStart = end.fuelBarsStart,
+    fuelBarsEnd = end.fuelBarsEnd,
+)
+
 interface TripRepository {
     /** Newest first. */
     val trips: Flow<List<Trip>>
@@ -60,6 +87,16 @@ interface TripRepository {
     fun stops(tripId: Long): Flow<List<TripStop>> = flowOf(emptyList())
     suspend fun start(trip: Trip): Long
     suspend fun update(trip: Trip)
+
+    /**
+     * Writes [end]'s fields to trip [id], keeping the stored title and note (the rider may have changed them
+     * during the ride). Returns the trip as now stored, or null when it no longer exists.
+     */
+    suspend fun finish(id: Long, end: TripEnd): Trip? {
+        val done = trip(id).firstOrNull()?.ended(end) ?: return null
+        update(done)
+        return done
+    }
     suspend fun addPoints(points: List<TrackPoint>)
 
     /**
@@ -69,9 +106,16 @@ interface TripRepository {
     suspend fun replaceTrack(tripId: Long, points: List<TrackPoint>)
     suspend fun delete(id: Long)
     suspend fun setNote(id: Long, note: String?) {}
+    /** Names one stop of a ride; null clears the name. */
+    suspend fun renameStop(stopId: Long, label: String?) {}
     suspend fun merge(tripIds: List<Long>, title: String): Long = -1L
-    /** Reverses a merge: deletes [mergedId] and re-inserts [originals] with their exact original IDs and tracks. */
-    suspend fun undoMerge(mergedId: Long, originals: List<Trip>, tracks: Map<Long, List<TrackPoint>>) {}
+    /** Reverses a merge: deletes [mergedId] and re-inserts [originals] with their exact original IDs, tracks and stops. */
+    suspend fun undoMerge(
+        mergedId: Long,
+        originals: List<Trip>,
+        tracks: Map<Long, List<TrackPoint>>,
+        stops: Map<Long, List<TripStop>> = emptyMap(),
+    ) {}
 }
 
 interface ServiceRepository {
@@ -82,6 +126,7 @@ interface ServiceRepository {
     suspend fun upsert(item: ServiceItem): Long
     /** Logs a service at [odoKm] and [atMillis], ending any pending first service, and adds it to the history. */
     suspend fun markDone(id: Long, odoKm: Int, atMillis: Long)
+    /** Removes item [id]. Its records stay in the history with no item (their itemId becomes null). */
     suspend fun delete(id: Long)
 
     /**
@@ -96,7 +141,10 @@ interface ServiceRepository {
      */
     suspend fun updateRecord(record: ServiceRecord, items: List<ServiceItem>) {}
 
-    /** Removes a record from the history. The item keeps counting from its last service. */
+    /**
+     * Removes a record from the history; its bills stay in Papers. An item that counted from it counts from its
+     * newest remaining service, or keeps its values when none is left.
+     */
     suspend fun deleteRecord(id: Long) {}
 }
 

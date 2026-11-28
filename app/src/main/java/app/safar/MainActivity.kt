@@ -13,15 +13,15 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.safar.core.AppContainer
 import app.safar.data.acceptShare
-import app.safar.ui.nav.Route
+import app.safar.ui.shell.OpenTarget
 import app.safar.ui.shell.SafarShell
 import app.safar.ui.shell.ShellDeps
 import app.safar.ui.shell.ShellViewModel
 
 /**
  * The single activity: hosts the app shell. Text shared from Google Maps (ACTION_SEND, text/plain) opens
- * "save a place"; a paper's expiry reminder opens the papers. The Atlas component catalog
- * (`ui.catalog.CatalogScreen`) stays in the code for design checks.
+ * "save a place"; notifications and the widget open the page they name ([OpenTarget]): papers, the service
+ * logbook, fuel, navigate or Today. The Atlas component catalog lives in the debug source set for design checks.
  */
 class MainActivity : ComponentActivity() {
     private val shell: ShellViewModel by viewModels {
@@ -54,8 +54,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        if (intent?.getStringExtra(EXTRA_OPEN) == OPEN_PAPERS && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
-            shell.open(Route.Documents)
+        val fromHistory = intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        val target = OpenTarget.fromKey(intent?.getStringExtra(EXTRA_OPEN))
+        if (target != null && !fromHistory) {
+            shell.open(target.route)
             return
         }
         val text = sharedText(intent) ?: return
@@ -75,11 +77,10 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val TAG = "SafarMain"
         private const val EXTRA_OPEN = "app.safar.extra.OPEN"
-        private const val OPEN_PAPERS = "papers"
 
-        /** Opens Safar on the papers page (from an expiry reminder). */
-        fun openPapersIntent(context: Context): Intent = Intent(context, MainActivity::class.java)
-            .putExtra(EXTRA_OPEN, OPEN_PAPERS)
+        /** Opens Safar on [target] (from a notification or the widget). */
+        fun openIntent(context: Context, target: OpenTarget): Intent = Intent(context, MainActivity::class.java)
+            .putExtra(EXTRA_OPEN, target.key)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
 }

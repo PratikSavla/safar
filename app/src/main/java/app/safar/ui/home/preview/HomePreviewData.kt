@@ -27,8 +27,8 @@ object HomePreviewData {
     val saved = SavedBike(BIKE_NAME, "00:11:22:33:44:55", BikeCatalog.forBleName(BIKE_NAME))
 
     fun reading(at: Long = NOW - 3_000) = ClusterReading(
-        speedKmh = 0, odometerKm = 12_345, tripAKm = 142.6, tripBKm = 1_204.3, fuelBars = 4, gear = 'N',
-        raw23 = 'N'.code, raw25 = 84, receivedAtMillis = at,
+        speedKmh = 0, odometerKm = 12_345, tripAKm = 142.6, tripBKm = 1_204.3, fuelBars = 4,
+        raw25 = 84, receivedAtMillis = at,
     )
 
     val fuelUps = listOf(

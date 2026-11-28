@@ -27,7 +27,6 @@ object Phrases {
 
     /** Replaces the back-off schedule and attempt count. */
     const val RECONNECT_PROMISE = "We’ll reconnect as soon as it’s back."
-    const val BIKE_AWAY = "Bike is off or out of range. $RECONNECT_PROMISE"
 
     /** Replaces "notification access". */
     const val ALLOW_ALERTS = "Allow Safar to read Google Maps and WhatsApp alerts"

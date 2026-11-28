@@ -35,7 +35,7 @@ object ServicePreviewData {
     private val bike = BikeState(
         link = LinkState.Connected,
         saved = SavedBike("SBM01A1B2C3D", "00:11:22:33:44:55", BikeCatalog.forBleName("SBM01A1B2C3D")),
-        cluster = ClusterReading(0, 12_301, 84.6, 462.3, 4, 'N', 0x4E, 29, NOW - 3_000),
+        cluster = ClusterReading(0, 12_301, 84.6, 462.3, 4, 29, NOW - 3_000),
     )
 
     val state: ServiceUiState = serviceUiState(items, bike, RideState(), reminders = true, nowMillis = NOW)

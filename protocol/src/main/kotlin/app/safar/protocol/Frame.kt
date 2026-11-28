@@ -15,7 +15,6 @@ const val FRAME_LENGTH = 30
 const val START_BYTE = 0xA5
 const val END_BYTE = 0x7F
 const val CHECKSUM_INDEX = 28
-const val PAYLOAD_START = 2
 const val PAYLOAD_END = 27 // inclusive
 
 /** Byte the app writes into payload positions that carry no data. */

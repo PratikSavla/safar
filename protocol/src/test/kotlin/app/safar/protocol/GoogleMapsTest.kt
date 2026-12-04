@@ -122,7 +122,7 @@ class GoogleMapsTest {
             now,
         )
         assertEquals(1, update.iconCode)
-        assertEquals(0, update.distanceToTurnM) // "300 m" alone is not the "<distance> · <instruction>" layout
+        assertEquals(300, update.distanceToTurnM) // the title is only the distance in this layout
         assertEquals(2400, update.remainingM)
     }
 

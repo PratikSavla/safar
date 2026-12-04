@@ -107,4 +107,14 @@ class MapsTurnsTest {
         assertEquals("none", textOnly["iconCode"])
         assertFalse("iconRef" in textOnly)
     }
+
+    @Test
+    fun classicLayoutTakesDistanceFromTitleAndInstructionFromText() {
+        val classic = MapsFields(title = "550 m", text = "Turn right onto Main Rd", subText = "12 min · 4.3 km · 11:42 AM")
+        val snap = reduceMaps(null, classic, null, now, zone).toSnapshot(phoneOk, zone)
+        assertEquals(550, snap.distanceToTurnM)
+        assertEquals(4300, snap.remainingM)
+        assertEquals(4, snap.iconCode, "turn right")
+        assertEquals("Turn right onto Main Rd", snap.instruction)
+    }
 }

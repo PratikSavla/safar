@@ -86,4 +86,12 @@ class GoogleMapsEdgeTest {
         assertEquals(5, codeFromInstruction("Turn sharply right"))
         assertEquals(8, codeFromInstruction("Continue straight to stay on NH 48"))
     }
+
+    @Test
+    fun `a title that is only a distance gives that distance and no instruction`() {
+        assertEquals(TitleParts("550 m", ""), splitTitle("550 m"))
+        assertEquals(TitleParts("1.2\u00A0km", ""), splitTitle(" 1.2\u00A0km "))
+        assertEquals(TitleParts(null, "Main Rd"), splitTitle("Main Rd"))
+        assertEquals(TitleParts(null, "12 min"), splitTitle("12 min"))
+    }
 }

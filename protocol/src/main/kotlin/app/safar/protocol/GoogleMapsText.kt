@@ -17,6 +17,8 @@ private val TITLE = Regex(
     "^$WS*([0-9.,]+$WS*(?:km|mi|ft|m))$WS*[·•]$WS*(.*)$",
     RegexOption.IGNORE_CASE,
 )
+/** Classic layout (no ProgressStyle): the title is only the distance, the instruction is in android.text. */
+private val TITLE_DISTANCE_ONLY = Regex("^$WS*([0-9.,]+$WS*(?:km|mi|ft|m))$WS*$", RegexOption.IGNORE_CASE)
 private val DISTANCE = Regex("($DIGIT+(?:[.,]$DIGIT+)?)$WS*(km|mi|ft|m)$WORD_END", RegexOption.IGNORE_CASE)
 private val CLOCK = Regex("($DIGIT{1,2}):($DIGIT{2})$WS*([AaPp][Mm])?")
 private val HAS_CLOCK = Regex("$DIGIT:$DIGIT{2}")
@@ -25,10 +27,14 @@ private const val ETA_GRACE_SECONDS = 60L
 
 private val UNIT_TO_METRES: Map<String, Double> = mapOf("m" to 1.0, "km" to 1000.0, "ft" to 0.3048, "mi" to 1609.344)
 
-/** Split the title "200 m · Turn right toward NH 48" into distance text and instruction. */
+/**
+ * Split the title "200 m · Turn right toward NH 48" into distance text and instruction. A title that is
+ * only a distance ("550 m", the classic layout) gives that distance and an empty instruction.
+ */
 fun splitTitle(title: String): TitleParts {
-    val match = TITLE.find(title) ?: return TitleParts(null, jsTrim(title))
-    return TitleParts(match.groupValues[1], jsTrim(match.groupValues[2]))
+    TITLE.find(title)?.let { return TitleParts(it.groupValues[1], jsTrim(it.groupValues[2])) }
+    TITLE_DISTANCE_ONLY.find(title)?.let { return TitleParts(it.groupValues[1], "") }
+    return TitleParts(null, jsTrim(title))
 }
 
 /** Parse "300 m", "1.2 km", "1,2 km", "500 ft", "0.3 mi" to whole metres. Null if no distance is found. */

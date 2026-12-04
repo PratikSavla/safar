@@ -15,6 +15,9 @@ import java.time.LocalDateTime
  *   android.progress / progressMax   0 / 23708   (ProgressStyle, metres)
  *   android.largeIcon          113x113 turn arrow bitmap
  *   category=navigation, flags ONGOING_EVENT
+ * Classic layout (seen on Android 16 phones without the ProgressStyle notification):
+ *   android.title "550 m" (distance only), android.text "Turn right onto Main Rd",
+ *   android.subText "12 min · 4.3 km · 11:42 AM", no shortCriticalText.
  */
 
 const val GOOGLE_MAPS_PACKAGE = "com.google.android.apps.maps"

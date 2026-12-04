@@ -67,7 +67,10 @@ fun reduceMaps(
         iconCode = matchedIcon,
     )
     val update = updateFromNotification(previous?.update, notification, now)
-    val instruction = splitTitle(fields.title.orEmpty()).instruction.ifBlank { previous?.instruction.orEmpty() }
+    // Classic layout: the title is only the distance and the instruction is in android.text.
+    val instruction = splitTitle(fields.title.orEmpty()).instruction
+        .ifBlank { fields.text.orEmpty().trim() }
+        .ifBlank { previous?.instruction.orEmpty() }
     return MapsTurn(
         update = update,
         iconCode = update.iconCode ?: previous?.iconCode ?: DEFAULT_ICON_CODE,

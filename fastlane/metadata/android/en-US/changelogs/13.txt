@@ -1,0 +1,2 @@
+v1.1.2:
+• Distance to the next turn now shows on phones where Google Maps puts only the distance in its navigation notification
